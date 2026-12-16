@@ -6,7 +6,7 @@ import {
   getGlobalCrewRecruitmentState, getCrewInviteInterest,
   createCrewInviteFromMeetWin, acceptCrewInviteChallenge,
   clearCrewInviteInterest, getCrewRecruitChallenge,
-  setCrewRecruitChallenge, clearCrewRecruitChallenge,
+  setCrewRecruitChallenge, clearCrewRecruitChallenge, resetCrewRecruitmentAfterLoss,
 } from '../src/data/crewSystem.js';
 import { CREW_REGIONS, getRegionalCrewRoster } from '../src/data/crewRoster.js';
 
@@ -126,4 +126,40 @@ test('local clearing and save paths do not destroy other invitations',()=>{
   assert.match(race,/resetCrewRecruitmentAfterLoss\(this.registry, challenge\)/);
   assert.match(race,/crewPendingJoinDecision/);
   assert.match(race,/createCrewInviteFromMeetWin\(/);
+});
+
+// A failed recruit cannot block career progression if the player keeps
+// beating that same opponent (including saves already stuck at pity).
+test('Shinjuku failed recruit can reoffer on the fourth win, repeatedly', () => {
+  const region = 'SHINJUKU';
+  const rival = member(region);
+  const r = setup({crewRecruitmentState:{[region]:{failedCharacterIds:[rival.characterId]}}});
+  for (let cycle = 0; cycle < 3; cycle++) {
+    for (let i = 1; i <= 3; i++)
+      assert.equal(win(r,region,cycle*4+i,()=>0),null);
+    const invite = win(r,region,cycle*4+4,()=>1);
+    assert.equal(invite?.characterId,rival.characterId);
+    const challenge = acceptCrewInviteChallenge(r,invite);
+    resetCrewRecruitmentAfterLoss(r,challenge);
+    assert.equal(getCrewRecruitChallenge(r,region),null);
+  }
+});
+test('existing save at maximum pity immediately recovers its failed Shinjuku recruit', () => {
+  const region = 'SHINJUKU';
+  const r = setup({crewRecruitmentState:{
+    GLOBAL:{eligibleWinsSinceInvite:3}, [region]:{failedCharacterIds:[member(region).characterId]},
+  }});
+  assert.equal(win(r,region,1)?.characterId,member(region).characterId);
+});
+test('legacy-only forfeit marker is recovered from a stale regional copy', () => {
+  const region = 'SHINJUKU';
+  const r = setup();
+  const challenge = acceptCrewInviteChallenge(r,win(r,region,1,()=>0));
+  r.data.crewRecruitChallenge = {...challenge,lastLossAt:42,retryDeferredUntilExit:true};
+  const recovered = getCrewRecruitChallenge(r,region);
+  assert.equal(recovered.lastLossAt,42);
+  resetCrewRecruitmentAfterLoss(r,recovered);
+  assert.equal(getCrewRecruitChallenge(r,region),null);
+  assert.equal(r.data.crewRecruitChallenge,null);
+  assert.equal(Object.keys(r.data.crewRecruitChallenges).length,0);
 });

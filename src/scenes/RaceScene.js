@@ -124,7 +124,7 @@ import {
   getCrewMembers,
   getCrewBattleCaptainId,
   removeCrewMember,
-} from '../data/crewSystem.js?v=20261020-r619';
+} from '../data/crewSystem.js?v=20261216-r814';
 import { getCrewEventCarSetup, validateCrewBattleBuiltCar } from '../data/crewBattleRules.js?v=20261020-r619';
 import {
   createCrewBattleCaptainInterlude, createCrewBattleCaptainResult,
@@ -1236,12 +1236,8 @@ export default class RaceScene extends Phaser.Scene {
     if (this.raceMode === 'CREW_RECRUIT') {
       const challenge = this.registry.get('crewRecruitChallenge');
       if (challenge?.active) {
-        this.registry.set('crewRecruitChallenge', {
-          ...challenge,
-          attempts: Math.max(0, Number(challenge.attempts || 0)) + 1,
-          lastLossAt: Date.now(),
-          retryDeferredUntilExit: true,
-        });
+        // A forfeit is a loss: retire both regional and legacy entries.
+        resetCrewRecruitmentAfterLoss(this.registry, challenge);
       }
       this.registry.set('selectedRacePlayerCharacterId', null);
       saveSessionState(this.registry);

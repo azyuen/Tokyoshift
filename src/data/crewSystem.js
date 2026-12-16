@@ -386,9 +386,17 @@ export function getCrewRecruitChallenge(source, regionId = '') {
   const region = String(regionId || '').toUpperCase();
   const all = value(source, 'crewRecruitChallenges', {}) || {};
   const legacy = value(source, 'crewRecruitChallenge', null);
-  const challenge = region
+  let challenge = region
     ? all[region] || (String(legacy?.regionId || '').toUpperCase() === region ? legacy : null)
     : legacy || CREW_REGIONS.map(key => all[key]).find(Boolean);
+  // Older forfeits marked only the legacy entry, leaving the regional
+  // copy active. Recover the loss marker for the same accepted challenge.
+  if (challenge?.characterId && legacy?.characterId === challenge.characterId &&
+      String(legacy.regionId || '').toUpperCase() === String(challenge.regionId || '').toUpperCase() &&
+      legacy.acceptedAt === challenge.acceptedAt &&
+      (legacy.lastLossAt || legacy.retryDeferredUntilExit)) {
+    challenge = { ...challenge, ...legacy };
+  }
   return challenge?.characterId ? { ...challenge } : null;
 }
 
@@ -472,10 +480,9 @@ export function createCrewInviteFromMeetWin(
   if (!candidate) return null;
 
   const state = getCrewRecruitmentState(registry, key);
-  // If the player lost to this character, beating their ordinary Meet car
-  // again does not issue the same stock challenge. Another driver must offer.
-  // If all candidates have been exhausted, reset the pool rather than
-  // permanently locking a region out of crew recruitment.
+  // Prefer another driver after a loss. Previously failed drivers become
+  // eligible again at the global guarantee, even if alternatives remain.
+  // If all candidates have been exhausted, reset the pool.
   const exhausted = candidates.length &&
     candidates.every(member => state.failedCharacterIds.includes(member.characterId));
   const previouslyDefeated = !exhausted && state.failedCharacterIds.includes(rivalId);
@@ -488,12 +495,11 @@ export function createCrewInviteFromMeetWin(
 
   const nextEligibleWins =
     getGlobalCrewRecruitmentState(registry).eligibleWinsSinceInvite + 1;
-  // Wins against a previously failed opponent still advance global pity,
-  // but that same opponent can never issue the next invitation.
-  const trigger = !previouslyDefeated && (
-    nextEligibleWins >= CREW_INVITE_PITY_WINS ||
-    Number(random()) < CREW_INVITE_INTEREST_CHANCE
-  );
+  // Prefer fresh challengers for random offers, but never let the failed
+  // list defeat the fourth-win guarantee. A saved failed rival may be the
+  // only recruitable opponent the player can currently encounter or beat.
+  const trigger = nextEligibleWins >= CREW_INVITE_PITY_WINS ||
+    (!previouslyDefeated && Number(random()) < CREW_INVITE_INTEREST_CHANCE);
 
   const store = { ...(registry.get('crewRecruitmentState') || {}) };
   store[key] = {

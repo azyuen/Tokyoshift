@@ -83,9 +83,9 @@ async function startTokyoShift() {
     const OshiageScene = makeDeferredScene('OshiageScene',
       '../scenes/OshiageScene.js?v=20261026-r687');
     const MeetScene = makeDeferredScene('MeetScene',
-      '../scenes/MeetScene.js?v=20261104-r788');
+      '../scenes/MeetScene.js?v=20261216-r814');
     const RaceScene = makeDeferredScene('RaceScene',
-      '../scenes/RaceScene.js?v=20261104-r788');
+      '../scenes/RaceScene.js?v=20261216-r814');
     const DevVaultStoryScene = makeDeferredScene('DevVaultStoryScene',
       '../scenes/DevVaultStoryScene.js?v=20261026-r687');
     const FourLaneTestScene = makeDeferredScene('FourLaneTestScene',
