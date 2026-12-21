@@ -111,6 +111,10 @@ export const characters = {
     visual: {
       spriteKey: 'characterDaichiSakamoto',
       path: 'assets/Characters/Main/home_daichi_sakamoto.png',
+      poseAssets: {
+        track: { key:'champDaichi', path:'assets/Characters/Main/pro_daichi_sakamoto.png' },
+        trackHappy: { key:'tokyoDaichiHappy', path:'assets/Characters/Main/pro_daichi_happy.png' },
+      },
     },
   },
 

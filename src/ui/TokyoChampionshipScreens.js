@@ -17,6 +17,9 @@ import { PRO_GARAGE_BAYS } from '../data/proGarage.js?v=20261101-r753';
 import { PRO_GARAGE_ID } from '../data/workshopProgression.js?v=20261024-r675';
 import { getWorldPhase } from '../environment/WorldClock.js?v=20261029-r713';
 
+import { trophyTexture } from './TrophyArt.js?v=finale1';
+import { playAwardCeremony, tokyoAward } from './AwardCeremony.js?v=finale1';
+
 const W=1560, H=840;
 const BODY='"Rajdhani", sans-serif', DISPLAY='"Exo 2", sans-serif', PIXEL='"Silkscreen", monospace';
 const GOLD='#f4ca76', PALE='#eef1f5', MUTED='#b2c2d2', BLUE=0x52758e, RED=0xd64b5c;
@@ -94,6 +97,9 @@ function portraitAssets(s,stage){
   }else{
     for(const row of hubLineup(s))
       if(row.asset?.key&&row.asset?.path)out.push([row.asset.key,row.asset.path]);
+  }
+  if(!stage&&tokyoAward(circuit(s))){
+    for(const v of victoryCast(s))if(v.key&&v.path)out.push([v.key,v.path]);
   }
   if(stage==='CREW'){
     const playerId=s.registry.get('playerCharacterId')||'renMizuno';
@@ -1550,31 +1556,74 @@ function showRules(s,actions){
   o.button(780,772,470,48,'BACK TO CHAMPIONSHIP HUB',
     ()=>showTokyoChampionshipScreens(s,{view:'HUB',actions}));
 }
-function showResult(s,actions){
+function victoryCast(s){
+  return [
+    getCharacterVisualAsset(s.registry.get('playerCharacterId')||'renMizuno','win',{proCircuit:true}),
+    getCharacterVisualAsset('sayakaFujieda','trackHappy',{proCircuit:true}),
+    getCharacterVisualAsset('daichiSakamoto','trackHappy'),
+  ].filter(Boolean);
+}
+
+function showResult(s,actions,finale){
   const c=circuit(s),state=c.activeChampionship,rows=championshipStandings(state);
   if(!state.completed)return showHub(s,actions);
   const mine=rows.find(r=>r.id==='player:driver'),place=rows.indexOf(mine)+1;
-  const o=canvas(s,'HUB');o.actions=actions;
-  o.headline(53,108,state.championId==='player:driver'?'TOKYO CHAMPION!':'CHAMPIONSHIP COMPLETE',43,GOLD);
-  o.panel(780,415,1310,523,.96);
-  o.headline(150,194,'OFFICIAL PODIUM',31,GOLD);
-  rows.slice(0,3).forEach((r,i)=>{
-    o.headline(160,245+i*75,(i+1)+'.  '+standingName(c,r),29,i===0?GOLD:PALE,800);
-    o.label(1055,252+i*75,r.total+' POINTS',25,GOLD);
+  const record=c.championshipHistory.find(r=>r.id===state.id);
+  const award=tokyoAward(c);
+  const o=canvas(s,'HUB',{hideTopChrome:true});
+  const center=(x,y,text,size,color,width)=>
+    o.headline(x,y,text,size,color,width).setOrigin(.5);
+  o.add(s.add.rectangle(780,420,W,H,0x060d1b,.69).setDepth(204));
+  o.headline(58,31,'OFFICIAL PODIUM',51,GOLD);
+  o.headline(60,96,'TOKYO CHAMPIONSHIP   /   SEASON '+state.season,22,PALE);
+  // Centre the winner above the two runners-up, including an AI champion.
+  const podium=hubLineup(s);
+  for(const i of [1,2,0]){
+    const row=podium[i],x=[482,197,767][i],y=[495,561,591][i];
+    const color=[GOLD,'#d7e7fa','#efa574'][i];
+    const pose=i===0&&award?victoryCast(s)[0]?.key:null;
+    sprite(s,o,pose&&s.textures.exists(pose)?pose:row.asset?.key,x,y+24,
+      i===0?421:407,273,false,212+i);
+    o.panel(x,(y+694)/2,278,694-y,.97,[0xf4ca76,0xadbfd9,0xbd8059][i]);
+    center(x,y+24,'0'+(i+1),32,color,100);
+    center(x,y+61,standingName(c,row).toUpperCase(),23,PALE,253);
+    center(x,y+87,row.total+' PTS',19,color,245);
+    if(!i)o.add(s.add.image(x,y+148,trophyTexture(s,'tokyo')).setScale(.145).setDepth(230));
+  }
+  o.panel(1230,389,548,610,.95,0xc7a362);
+  o.headline(994,119,place===1?'TOKYO CHAMPION':'YOUR FINISH   #'+place+' / 16',39,GOLD,470);
+  o.label(995,182,c.playerTeamName||'GMG RACING',23,PALE);
+  const scores=[mine.knockout,mine.crew,mine.fourWide];
+  STAGES.forEach((key,i)=>{
+    const event=EVENTS[key],y=249+i*81;
+    o.label(995,y,event.short,23,PALE);
+    o.label(1460,y,scores[i]+' / '+event.points,23,GOLD).setOrigin(1,0);
+    scoreBar(s,o,995,y+44,464,scores[i],event.points);
   });
-  o.headline(156,513,'YOUR FINISH  #'+place+' / 16',31,GOLD);
-  o.label(160,562,'YOUR TOTAL  '+mine.total+' / 80 POINTS',22,PALE);
-  o.label(160,601,'CHAMPIONSHIP PRIZE  ¥'+fmt(TOKYO_CHAMPIONSHIP_PURSES[place-1]),25,GOLD);
-  o.button(520,761,520,51,'CHAMPIONSHIP HUB',
+  o.headline(995,504,'TOTAL',28,PALE);
+  o.headline(1460,504,mine.total+' / 80 PTS',28,GOLD).setOrigin(1,0);
+  o.label(995,583,'CHAMPIONSHIP PRIZE',21,PALE);
+  o.headline(995,612,'¥'+fmt(record?.cashPrize??TOKYO_CHAMPIONSHIP_PURSES[place-1]),43,GOLD);
+
+  let closeCeremony;
+  o.add({destroy:()=>closeCeremony?.()});
+  const celebrate=onContinue=>{
+    closeCeremony=playAwardCeremony(s,{award,cast:victoryCast(s).map(v=>v.key),
+      background:backgroundFor(HUB).key,onContinue});
+  };
+  o.button(286,762,450,64,'CHAMPIONSHIP HUB',
     ()=>showTokyoChampionshipScreens(s,{view:'HUB',actions}));
-  o.button(1100,761,520,51,'CONTINUE PRO CAREER',()=>{o.close();actions.returnToSeason?.();},{red:true});
+  if(award)o.button(736,762,395,64,'REPLAY CELEBRATION',()=>celebrate(()=>{}),{selected:true});
+  o.button(1230,762,548,64,'CONTINUE PRO CAREER',()=>{o.close();actions.returnToSeason?.();},{red:true});
+  if(finale&&award)celebrate(()=>actions.onHubRendered?.());
+  else actions.onHubRendered?.();
 }
-export function showTokyoChampionshipScreens(s,{view='HUB',driverId=null,profileHubPage=null,actions}={}){
+export function showTokyoChampionshipScreens(s,{view='HUB',driverId=null,profileHubPage=null,actions}={},assetsAttempted=false){
   const state=circuit(s).activeChampionship;
   if(!state)return;
   const target=view==='EVENT'?state.stage:EVENTS[view]?view:view;
   const assetView=target==='BRACKET'?'KNOCKOUT':target==='CREW_PICK'?'CREW':EVENTS[target]?target:'HUB';
-  if(loadAssets(s,assetView,()=>showTokyoChampionshipScreens(s,{view,driverId,profileHubPage,actions})))return;
+  if(!assetsAttempted&&loadAssets(s,assetView,()=>showTokyoChampionshipScreens(s,{view,driverId,profileHubPage,actions},true)))return;
   // Mandatory before the opening briefing; also repairs older in-progress saves.
   if(needsChampionshipCars(s))return showChampionshipCarRegistration(s,actions);
   if(target==='CREW_PICK')return showCarPicker(s,'CREW',actions);
@@ -1588,7 +1637,7 @@ export function showTokyoChampionshipScreens(s,{view='HUB',driverId=null,profile
     return showHub(s,actions,{displayProfileId:driverId,standingsPage:page});
   }
   if(target==='RULES')return showRules(s,actions);
-  if(target==='RESULT')return showResult(s,actions);
+  if(target==='RESULT'||target==='FINALE')return showResult(s,actions,target==='FINALE');
   if(EVENTS[target])return showEvent(s,target,actions);
   showHub(s,actions);
   actions?.onHubRendered?.();

@@ -86,6 +86,7 @@ export function createCharacterProfile(scene, {
   depth = 0,
   flipInward = false,
   dimmed = false,
+  dimmedAlpha = 0.72,
   mask = true,
   profileOverride = null,
   rivalContext = false,
@@ -161,7 +162,7 @@ export function createCharacterProfile(scene, {
   let isDimmed = false;
 
   const applyVisualState = () => {
-    image.setAlpha(externalAlpha * (isDimmed ? 0.72 : 1));
+    image.setAlpha(externalAlpha * (isDimmed ? dimmedAlpha : 1));
     if (externalTint != null) {
       image.setTint(externalTint);
     } else if (isDimmed) {
@@ -198,7 +199,7 @@ export function createCharacterProfile(scene, {
         image.clearTint();
       }
 
-      const targetAlpha = externalAlpha * (isDimmed ? 0.72 : 1);
+      const targetAlpha = externalAlpha * (isDimmed ? dimmedAlpha : 1);
       if (duration > 0 && scene?.tweens) {
         scene.tweens.killTweensOf(image);
         scene.tweens.add({

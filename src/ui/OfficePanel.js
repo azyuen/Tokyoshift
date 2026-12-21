@@ -2,7 +2,8 @@ import { getActiveMagazineIssue } from '../data/carMagazine.js?v=20261011-r479';
 import { getTunerTeamChallengeState } from '../data/tunerChallenges.js?v=20261011-r479';
 import { getCrewBattleProgress } from '../data/crewSystem.js?v=20261011-r479';
 import { showMagazinePanel } from './CarHistoryPanel.js?v=20261012-r489';
-import { getOfficeTrophyLines, getOfficeTrophyRecord } from '../data/officeTrophies.js?v=20261029-career1';
+import { trophyTexture } from './TrophyArt.js?v=finale1';
+import { getOfficeTrophyRecord } from '../data/officeTrophies.js?v=20261029-career1';
 
 import { showCarHistoryLedger } from './CarHistoryLedger.js?v=20261006-r388';
 import { showStoryArchivePanel } from './StoryArchivePanel.js?v=20261029-r719';
@@ -91,6 +92,47 @@ function addHotspot(scene, add, frame, config) {
     label.on('pointerdown', config.onActivate);
   }
   return box;
+}
+
+export function showTrophyCase(scene) {
+  if(scene._officeRecordOverlay?.length)return;
+  const record=getOfficeTrophyRecord(scene.registry.get('proCircuit'));
+  const objects=[];
+  scene._officeRecordOverlay=objects;
+  const close=()=>{destroyObjects(objects);scene._officeRecordOverlay=[];};
+  const add=(node,depth)=>{objects.push(node);return node.setDepth(depth);};
+  const label=(x,y,text,size,color,width,heading=false)=>{
+    const node=add(scene.add.text(x,y,text,{
+      fontFamily:heading?'"Exo 2", sans-serif':BODY_FONT,
+      fontStyle:heading?'900 italic':'700',color,
+    }).setFontSize(size).setOrigin(.5),284);
+    if(node.width>width)node.setScale(width/node.width);
+  };
+  const gold='#ffda89',white='#edf4ff',grey='#a5b7cb';
+  add(scene.add.rectangle(780,420,1560,840,0x02050b,.83),280)
+    .setInteractive().on('pointerdown',close);
+  add(scene.add.rectangle(780,420,1430,742,0x08131f,.99)
+    .setStrokeStyle(2,0xad8956),281).setInteractive();
+  label(780,106,'TROPHY CASE',48,gold,700,true);
+  label(780,163,'TOKYO APPEARANCES   '+record.appearances+
+    '      /      PRESTIGE TROPHIES   '+record.trophyWins+' OF '+record.trophyTotal,24,white,1300);
+  const cups=[{id:'tokyo',label:'TOKYO CHAMPION',wins:record.titles},...record.trophies];
+  cups.forEach(({id,label:title,wins},i)=>{
+    const x=210+i*228,earned=wins>0;
+    add(scene.add.rectangle(x,398,215,370,earned?0x19283b:0x0c1a2c),282);
+    add(scene.add.image(x,456,trophyTexture(scene,id,!earned)).setOrigin(.5,1)
+      .setScale(i===0?.355:.313),283);
+    add(scene.add.rectangle(x,461,215,4,earned?0xdab35e:0x40516b),283);
+    label(x,500,title.replace(' TROPHY',''),22,earned?white:grey,201,true);
+    label(x,548,earned?wins+(i?' WIN':' TITLE')+(wins===1?'':'S'):'NOT YET',24,earned?gold:grey,200);
+  });
+  const last=record.latest;
+  if(last)label(780,641,'SEASON '+last.season+'   /   TOKYO CHAMPION     '+
+    (last.championId==='player:driver'?'YOU':last.championName||last.championId),25,gold,1300,true);
+  else label(780,641,'Finish the Pro Season with 60 driver points and 40 crew points to qualify for Tokyo.',23,grey,1300);
+  add(scene.add.rectangle(780,723,310,58,0x792537).setStrokeStyle(2,0xe67480),283)
+    .setInteractive({useHandCursor:true}).on('pointerdown',close);
+  label(780,723,'CLOSE',23,white,270,true);
 }
 
 function showOfficePopup(scene, title, lines = []) {
@@ -368,19 +410,19 @@ export function showOfficePanel(scene) {
   const trophyRecord=getOfficeTrophyRecord(scene.registry.get('proCircuit'));
   if(trophyRecord.titles){
     const shelf=point(frame,0.84,0.655);
+    add(scene.add.image(shelf.x,shelf.y-25,trophyTexture(scene,'tokyo'))
+      .setOrigin(.5,1).setScale(frame.h*.19/660).setDepth(204));
     const title=add(scene.add.text(shelf.x,shelf.y,
       'TOKYO CHAMPION\n'+trophyRecord.titles+' TITLE'+(trophyRecord.titles>1?'S':''),
       {fontFamily:PIXEL_FONT,fontSize:'9px',color:'#f8dda2',align:'center',
         backgroundColor:'#211a13dd',padding:{x:10,y:7}})
       .setOrigin(.5).setDepth(207).setInteractive({useHandCursor:true}));
-    title.on('pointerdown',()=>showOfficePopup(scene,'TROPHY CASE',
-      getOfficeTrophyLines(scene.registry.get('proCircuit'))));
+    title.on('pointerdown',()=>showTrophyCase(scene));
   }
   addHotspot(scene, add, frame, {
     x: 0.84, y: 0.52, w: 0.25, h: 0.37,
     label: 'TROPHY CASE', labelX: 0.865, labelY: 0.717,
-    onActivate: () => showOfficePopup(scene,'TROPHY CASE',
-      getOfficeTrophyLines(scene.registry.get('proCircuit'))),
+    onActivate: () => showTrophyCase(scene),
   });
   addHotspot(scene, add, frame, {
     // Exact bottom-right CAR COUPONS register: sign + coupon cards.

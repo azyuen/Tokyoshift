@@ -2090,7 +2090,7 @@ export default class FourLaneTestScene extends RaceScene {
       this.scene.start('CentralTokyoScene',{
         locationId:'tokyoDragComplex',
         autoShowProVictory:{
-          kind:'driver',winner,eventName:summary.label||'DRIVER EVENT',
+          kind:'driver',winner,eventId:summary.id,eventName:summary.label||'DRIVER EVENT',
           carId:summary.carId||this.proDuelState?.playerCarId||
             this.proTournament?.carId||this.playerCarId,
           opponent:summary.trophyId?'PRESTIGE TROPHY FINAL':'DRIVER CHALLENGE',
@@ -2158,19 +2158,21 @@ export default class FourLaneTestScene extends RaceScene {
       final?(outcome.playerChampion?'TOKYO CHAMPION':'TOKYO CHAMPIONSHIP // COMPLETE'):
       sameEvent?'TOKYO CHAMPIONSHIP // HEAT RECORDED':'CHAMPIONSHIP EVENT COMPLETE';
     const detail=final?
-      'OVERALL #'+outcome.playerPlace+' / 16  //  CHAMPION '+outcome.championName:
-      'HEAT #'+(own?.placing||'?')+' / '+standings.length+'  //  NEXT '+(outcome?.nextStage||'RETRY');
-    this.add.rectangle(780,360,1560,720,0x0b0a0d,.94).setDepth(300).setScrollFactor(0);
+      'FOUR-WIDE  #'+(own?.placing||'?')+' / '+standings.length+'   //   OVERALL  #'+outcome.playerPlace+' / 16':
+      'HEAT #'+(own?.placing||'?')+' / '+standings.length+'  //  NEXT '+(outcome?.nextStage||'RETRY').replace('_',' ');
+    this.add.rectangle(780,420,1560,840,0x050e1c,.76).setDepth(300).setScrollFactor(0).setInteractive();
+    this.add.rectangle(780,355,1050,530,0x091323,.9).setDepth(300).setScrollFactor(0);
+    this.add.rectangle(780,90,1050,5,final?0xeabd6a:0xd54a5b).setDepth(301).setScrollFactor(0);
     this.add.text(780,175,title,{fontFamily:'Rajdhani',fontSize:'45px',
-      color:outcome?.playerChampion?'#f6d18a':'#f5e6e4'}).setOrigin(.5).setDepth(301).setScrollFactor(0);
+      color:outcome?.playerChampion?'#f6d18a':'#f5e6e4',fontStyle:'900 italic'}).setFontSize(53).setOrigin(.5).setDepth(301).setScrollFactor(0);
     this.add.text(780,310,detail,{fontFamily:'Rajdhani',fontSize:'28px',
-      color:'#f0c2a2'}).setOrigin(.5).setDepth(301).setScrollFactor(0);
+      color:'#e6edf6'}).setFontSize(32).setOrigin(.5).setDepth(301).setScrollFactor(0);
     if(final)this.add.text(780,392,'OFFICIAL PRIZE  ¥'+Number(outcome.cashPrize||0).toLocaleString('en-US'),{
-      fontFamily:'Rajdhani',fontSize:'24px',color:'#f6d18a'}).setOrigin(.5).setDepth(301).setScrollFactor(0);
+      fontFamily:'Rajdhani',fontSize:'24px',color:'#f6d18a'}).setFontSize(30).setOrigin(.5).setDepth(301).setScrollFactor(0);
     if(ok&&!sameEvent&&!final)this.add.text(780,408,
       'CHAMPIONSHIP POINTS SAVED  //  RETURN TO THE HUB FOR THE NEXT EVENT',{
       fontFamily:'Rajdhani',fontSize:'23px',color:'#f6d18a',
-    }).setOrigin(.5).setDepth(301).setScrollFactor(0);
+    }).setFontSize(23).setOrigin(.5).setDepth(301).setScrollFactor(0);
 
     let armed=false;
     this.time.delayedCall(350,()=>{armed=true;});
@@ -2180,8 +2182,8 @@ export default class FourLaneTestScene extends RaceScene {
         primary?0xe7737f:0x91aabf).setDepth(302).setScrollFactor(0)
         .setInteractive({useHandCursor:true});
       this.add.text(x,532,label,{fontFamily:'Rajdhani',fontSize:'25px',
-        color:'#ffffff',fontStyle:'700'}).setOrigin(.5).setDepth(303).setScrollFactor(0);
-      surface.on('pointerdown',()=>{if(armed)callback();});
+        color:'#ffffff',fontStyle:'700'}).setFontSize(25).setOrigin(.5).setDepth(303).setScrollFactor(0);
+      surface.on('pointerdown',()=>{if(armed){armed=false;callback();}});
     };
     if(sameEvent){
       action(485,'RETURN TO EVENT BRIEFING',false,
@@ -2197,7 +2199,7 @@ export default class FourLaneTestScene extends RaceScene {
       });
     }else action(780,final?'CONTINUE TO CHAMPIONSHIP RESULTS':
       ok?'RETURN TO CHAMPIONSHIP HUB':'RETURN TO EVENT BRIEFING',true,
-      ()=>this.returnToDrag(true,ok?'HUB':'EVENT'));
+      ()=>this.returnToDrag(true,final?'FINALE':ok?'HUB':'EVENT'));
   }
 
   promptCrewForfeit() {

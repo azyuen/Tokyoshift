@@ -16,6 +16,7 @@ import { showProCrewHeatSelection, getProCrewHeatAdvice } from './ProCrewBattleL
 import { showCompactProForfeit } from './ProBriefingChrome.js?v=20261020-r613';
 import { showProVictoryResults } from './ProVictoryResults.js?v=20261030-r723';
 import { showProTeamNameEditor } from './ProTeamIdentity.js?v=20261030-r724';
+import { trophyTexture } from './TrophyArt.js?v=finale1';
 const FONT='"Rajdhani", sans-serif';
 // Set final sizes after the global 1.6x phone-text factory pass.
 function uiText(s,x,y,value,size,style={}) {
@@ -90,7 +91,8 @@ export function drawSeasonHeader(s,stage) {
     const qx=stage.x-2,qy=stage.y+282,qw=540,qh=238;
     s.addContent(s.add.rectangle(qx+qw/2,qy+qh/2,qw,qh,0x172436,.75)
       .setStrokeStyle(2,0x28465a,1).setDepth(37));
-    text(s,qx+24,qy+10,'🏆  TOKYO CHAMPIONSHIP QUALIFICATION',21,
+    s.addContent(s.add.image(qx+35,qy+25,trophyTexture(s,'tokyo')).setScale(.061).setDepth(40));
+    text(s,qx+64,qy+10,'TOKYO CHAMPIONSHIP QUALIFICATION',21,
       {...race,strokeThickness:1,color:'#f4e8cf'});
     const qualification=(yy,label,points,required)=>{
       text(s,qx+23,qy+yy,label,20,{...race,strokeThickness:1});
@@ -551,7 +553,7 @@ function showCrewResult(s,out,round={}){
   // A second-tier four-wide placing is not a first-place trophy victory.
   const won=out.status==='ADVANCED'?out.wins>=2:summary.placing===1;
   showProVictoryResults(s,{
-    kind:'crew',winner:won,
+    kind:'crew',winner:won,eventId:summary.id,
     eventName:summary.label||round.eventLabel||'CREW EVENT',
     opponent:round.opponent||'PRO CIRCUIT',
     crewIds:round.crewIds||[],
@@ -639,11 +641,14 @@ export function showProRankings(s) {
 export function showSeasonRecords(s,complete=false) {
   const c=circuit(s),report=getProfessionalSeasonReport(c);
   const finished=report.completed;
-  const heading=finished?
+  const final=c.activeChampionship?.completed?c.activeChampionship:null;
+  const heading=final?'TOKYO CHAMPIONSHIP // FINAL STANDINGS':finished?
     (report.canEnterTokyo?'TOKYO CHAMPIONSHIP // QUALIFIED':'PRO SEASON // NOT QUALIFIED'):
     ('PRO SEASON // ROUND '+(report.roundsCompleted+1)+' OF 8');
   const o=overlay(s,'SEASON '+c.season+' // '+heading);
-  o.label(90,110,finished?
+  o.label(90,110,final?
+    (final.championId==='player:driver'?'TOKYO CHAMPION':'TOKYO CHAMPIONSHIP COMPLETE'):
+    finished?
     (report.canEnterTokyo?'EIGHT ROUNDS COMPLETE · TOKYO CHAMPIONSHIP UNLOCKED':
       'EIGHT ROUNDS COMPLETE · RETURN TO THE OPEN CIRCUIT TO PREPARE'):
     (report.qualified?'POINT TARGETS MET · FINISH ALL EIGHT ROUNDS':
@@ -651,12 +656,20 @@ export function showSeasonRecords(s,complete=false) {
     .setColor(report.canEnterTokyo?'#f1cd84':'#b8c7cf');
 
   for(const [kind,x] of [['DRIVER',90],['TEAM',810]]) {
-    o.label(x,151,kind+' SEASON POINTS',25);
+    o.add(s.add.rectangle(x+314,326,672,376,0x101b2b).setDepth(201));
+    o.add(s.add.rectangle(x-20,161,5,46,report.canEnterTokyo?0xf4ca76:0xcc425b).setDepth(201));
+    o.label(x,151,kind+' SEASON POINTS',25).setFontStyle('900 italic');
     const rows=getSeasonStandings(c,kind),player=kind==='TEAM'?'player:team':'player:driver';
-    rows.slice(0,6).forEach((r,i)=>o.label(x,192+i*44,
-      (i+1)+'. '+(r.id===player?(kind==='TEAM'?c.playerTeamName:'YOU'):
-      r.name||characters[r.characterId]?.name||r.id)+
-      '  '+r.seasonPoints+' PTS',19).setColor(r.id===player?'#f2d396':'#e8e1df'));
+    rows.slice(0,6).forEach((r,i)=>{
+      const y=192+i*44,color=r.id===player?'#f2d396':'#e8e1df';
+      const name=r.id===player?(kind==='TEAM'?c.playerTeamName:'YOU'):
+        r.name||characters[r.characterId]?.name||r.id;
+      if(r.id===player)o.add(s.add.rectangle(x+314,y+12,670,40,0x3b3024).setDepth(201));
+      o.label(x,y,'0'+(i+1),20).setColor('#a4b4ce');
+      const title=o.label(x+54,y,name,21).setColor(color);
+      if(title.width>405)title.setScale(405/title.width);
+      o.label(x+620,y,r.seasonPoints+' PTS',21).setColor(color).setOrigin(1,0);
+    });
     const position=kind==='TEAM'?report.crewStanding:report.driverStanding;
     const points=kind==='TEAM'?report.crew:report.driver;
     o.label(x,483,'YOUR STANDING #'+(position||'—')+' · '+points+' PTS',23)
@@ -665,7 +678,8 @@ export function showSeasonRecords(s,complete=false) {
 
   o.label(90,532,'TOKYO QUALIFICATION   DRIVER '+report.driver+'/'+report.driverRequired+
     '  ·  CREW '+report.crew+'/'+report.crewRequired,21);
-  const outlook=report.canEnterTokyo?
+  const outlook=final?'CHAMPIONSHIP COMPLETE   /   '+c.tokyoChampionWins+' TOKYO TITLE'+(c.tokyoChampionWins===1?'':'S'):
+    report.canEnterTokyo?
     'QUALIFIED · YOUR TOKYO CHAMPIONSHIP INVITATION IS READY':
     finished?'NOT QUALIFIED · SHORT BY '+report.driverShortfall+' DRIVER / '+
       report.crewShortfall+' CREW POINTS':
@@ -705,6 +719,9 @@ export function showSeasonRecords(s,complete=false) {
     });
   } else o.btn(300,768,390,'CLOSE REPORT',o.close);
   if(!finished)return;
+  if(final)o.btn(624,768,236,'FINAL PODIUM',()=>{
+    o.close();showTokyoChampionship(s,'RESULT');
+  });
   // Developer-only Championship restart control, on the same screen as RESUME.
   // Never expose destructive fixture resets to regular career players.
   if(s.registry.get('devMode')&&c.activeChampionship&&!c.activeChampionship.completed){
@@ -752,6 +769,7 @@ export function showSeasonRecords(s,complete=false) {
       if(commit(s,{proCircuit:out.circuit})){o.close();redraw(s);}
     });
   }
+  if(final)return; // A completed Championship supersedes both qualification scenes.
   if(report.canEnterTokyo && !hasSeenCutscene(s.registry,'tokyoChampionshipOpening')){
     // Chapter 11 belongs to the moment both qualification targets are
     // achieved AND all eight rounds are finished. It does not require the

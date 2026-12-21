@@ -92,7 +92,7 @@ function buildContext(scene, definition, options) {
   return {
     scene,
     definition,
-    options,
+    options: definition.proDriver ? { ...options, preloadPagePosesOnly: true } : options,
     preview: Boolean(options.preview),
     characterOverrides,
     variables,
@@ -172,6 +172,7 @@ function queueCharacterAssets(scene, characterRefs, playerCharacterId, context =
         if (!id || !characters[id]) continue;
         const pose = desiredPose(page,side,'idle',id);
         const asset = getCharacterProfileTexture(id, pose, {
+          proCircuit: context.definition.proDriver && token === '$PLAYER',
           rivalContext: tokenUsesPlayerSubstitute(token, context),
           playerCharacterId,
         });
@@ -418,6 +419,7 @@ function updateActorPoseInPlace(scene, actor, side, characterId, pose) {
 
   const requestedPose = String(pose || 'idle').trim().toLowerCase() || 'idle';
   const visualOptions = {
+    proCircuit: actor?.proCircuit,
     rivalContext: Boolean(actor?.rivalContext),
     playerCharacterId:
       actor?.playerCharacterId ||
@@ -487,7 +489,8 @@ function replaceActorProfile(
   pose,
   dimmed,
   firstPage = false,
-  rivalContext = false
+  rivalContext = false,
+  proCircuit = false
 ) {
   const { scene, context } = controller;
   const previous = controller.actors[side];
@@ -495,6 +498,7 @@ function replaceActorProfile(
   if (
     previous?.characterId === characterId &&
     previous?.rivalContext === Boolean(rivalContext) &&
+    previous?.proCircuit === proCircuit &&
     previous?.profile
   ) {
     if (previous.pose !== pose) {
@@ -554,6 +558,8 @@ function replaceActorProfile(
     // their rectangular masks; cutscenes intentionally let hair/arms/poses
     // extend sideways and disappear naturally behind the dialogue gutter.
     mask: false,
+    dimmedAlpha: context.definition.proDriver ? 1 : 0.72,
+    proCircuit,
     rivalContext,
     playerCharacterId: context.playerCharacterId,
   });
@@ -571,7 +577,7 @@ function replaceActorProfile(
 
   profile.image.setScrollFactor(0);
   profile.maskShape?.setScrollFactor?.(0);
-  const targetAlpha = dimmed ? 0.72 : 1;
+  const targetAlpha = dimmed ? (context.definition.proDriver ? 1 : 0.72) : 1;
   profile.image.setAlpha(0);
 
   scene.tweens.add({
@@ -597,6 +603,7 @@ function replaceActorProfile(
     characterId,
     pose,
     profile,
+    proCircuit,
     rivalContext: Boolean(rivalContext),
     playerCharacterId: context.playerCharacterId,
     ginzaArkonFaceSayaka,
@@ -937,7 +944,8 @@ function renderPage(controller, pageIndex, firstPage = false) {
       pose,
       dimmed,
       firstPage,
-      rivalContext
+      rivalContext,
+      Boolean(definition.proDriver && token === '$PLAYER')
     );
   });
 

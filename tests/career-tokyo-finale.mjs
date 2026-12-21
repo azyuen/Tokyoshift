@@ -237,7 +237,9 @@ test('final UI, replay-safe car registration and existing cutscenes are wired',(
   assert.match(race,/settleTokyoChampionship\(changes\)/);
   assert.match(race,/cash:Number\(this.registry.get\('cash'\)\|\|0\)\+award.cashPrize/);
   assert.match(panel,/showChampionshipCrewSelection\(s\)/);
-  assert.match(panel,/driverCarId:carId/);
+  assert.match(panel,/eventCarLocks:.*\[stage\]:carId/);
+  assert.match(panel,/selectChampionshipFourWideCar\(state,carId,registered,owned\)/);
+  assert.match(race,/final\?'FINALE'/);
   assert.match(panel,/showTokyoChampionshipScreens\(s/);
   assert.match(panel,/tokyoChampionshipVictory/);
   assert.match(panel,/tokyoChampionshipDefeat/);
@@ -250,4 +252,32 @@ test('final UI, replay-safe car registration and existing cutscenes are wired',(
   }
   assert.ok(CUTSCENES.tokyoChampionshipVictory.pages.some(page=>
     page.leftCharacter==='arkonDen'));
+});
+
+test('award replay only recognises the settled player title and leaves saves untouched',async()=>{
+  const {tokyoAward}=await import('../src/ui/AwardCeremony.js');
+  const c=complete(registered(),true,3,1);
+  assert.equal(tokyoAward(c),null);
+  const saved=settleTokyoChampionship(c).circuit;
+  const snapshot=structuredClone(saved);
+  assert.equal(tokyoAward(saved).id,'tokyo');
+  assert.equal(tokyoAward(saved).id,'tokyo');
+  assert.deepEqual(saved,snapshot);
+  saved.activeChampionship.devBypass=true;
+  assert.equal(tokyoAward(saved),null);
+  const lost=settleTokyoChampionship(complete(registered(),false,0,4)).circuit;
+  assert.equal(tokyoAward(lost),null);
+});
+
+test('prestige ceremonies use the exact saved event, including crew tournaments',async()=>{
+  const {prestigeAward}=await import('../src/ui/AwardCeremony.js');
+  const c=createDefaultProCircuitState();
+  for(const {id} of getOfficeTrophyRecord(c).trophies){
+    c.trophyHistory.push({id:id+'-win',trophyId:id,placing:1},
+      {id:id+'-loss',trophyId:id,placing:2});
+    assert.equal(prestigeAward(c,id+'-win').id,id);
+    assert.equal(prestigeAward(c,id+'-loss'),null);
+  }
+  assert.equal(prestigeAward(c,undefined),null);
+  assert.equal(prestigeAward(c,'unknown'),null);
 });

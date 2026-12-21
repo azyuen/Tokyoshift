@@ -6,6 +6,8 @@ import {
   preloadCarAppearanceAssets,preloadCarWheel,ensureDerivedModularCarTextures,getCarPaintColor,
 } from '../vehicles/CarAppearance.js?v=20261020-r617';
 
+import { prestigeAward, playAwardCeremony } from './AwardCeremony.js?v=finale1';
+
 const W=1560,H=840;
 const BG_KEY='proVictoryDragstripDayR617';
 const BG_URL='assets/CentralTokyo/dragcomplex/dragstrip_full_day.png?v=20261030-r723';
@@ -129,6 +131,14 @@ export function showProVictoryResults(s,options={},assetsAttempted=false){
     // hostage; the user can also continue immediately with the button.
     timeout=s.time.delayedCall(8000,loaded);
     s.load.start();
+    return;
+  }
+  const award=winner&&prestigeAward(s.registry.get('proCircuit'),options.eventId);
+  if(award){
+    s._proOverlayClose?.();
+    const keys=[cast[1],cast[0],...cast.slice(2)].map(id=>characterVisual(id,'win')?.key);
+    s._proOverlayClose=playAwardCeremony(s,{award,cast:keys,background:BG_KEY,
+      onContinue:()=>drawResults(s,options,cast,carMap)});
     return;
   }
   drawResults(s,options,cast,carMap);
@@ -267,6 +277,9 @@ function drawResults(s,options,cast,carMap){
       'PERFECT 9/9':'CLEAN SWEEP',19,{color:'#ffdfa0'}).setOrigin(.5,0);
   }
 
+  const hint=label(1167,774,'TAP FOR RESULTS   ›',23,{
+    backgroundColor:'#08101edc',padding:{x:22,y:10},
+  }).setOrigin(.5);
   // SECOND BEAT: results are authored once but hidden until the first tap.
   stageDetail=true;
   // This panel occupies only the bottom-right part of the same image.
@@ -312,7 +325,7 @@ function drawResults(s,options,cast,carMap){
   const advance=()=>{
     if(closed||!armed)return;
     if(stage===0){
-      stage=1;armed=false;
+      stage=1;armed=false;hint.setAlpha(0);
       details.forEach(obj=>obj.setAlpha(1));
       s.time.delayedCall(220,()=>{if(!closed)armed=true;});
       return;
