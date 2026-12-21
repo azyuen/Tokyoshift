@@ -19,7 +19,7 @@ const clean=x=>Array.isArray(x)?x.map(clean):x&&typeof x==='object'?
 
 test('all dialogue, choices, rewards, chapter positions and Career reveal gates match the Tokyo Championship finale revision',()=>{
  const hash=createHash('sha256').update(JSON.stringify(clean({scripts,cutscenes}))).digest('hex');
- assert.equal(hash,'1c842fb07e2adb4a07337a1f57c2b073e6ea475c966ba052c931c240b09e64bb');
+ assert.equal(hash,'c47afd1e23d0d325c2765a26facac3150c49e38d694fb394ba80afe048a9c31e');
 });
 
 test('every Story and Career Aruken/Sayaka pose resolves without an idle fallback',()=>{

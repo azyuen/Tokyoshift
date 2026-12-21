@@ -1,3 +1,4 @@
+import { queueEpilogue, stageAside, showEpilogue } from './ChampionshipEpilogue.js?v=20261221-r816';
 import {
   characters,
   getCharacterAssetUrl,
@@ -913,6 +914,7 @@ function renderPage(controller, pageIndex, firstPage = false) {
   const page = pages[pageIndex];
   if (!page) return;
 
+  if(definition.id==='tokyoChampionshipVictory')stageAside(controller,page);
   controller.pageIndex = pageIndex;
   clearDialogue(controller);
   const backdrop = definition.backdrops?.[page.backdrop];
@@ -980,6 +982,7 @@ function finaliseController(controller, {
   markSeen = true,
 } = {}) {
   if (controller.cleaned) return;
+  if(controller.quiet||controller.memory)stageAside(controller,{});
   controller.cleaned = true;
   controller.active = false;
 
@@ -1180,6 +1183,13 @@ function beginOverlay(scene, definition, context, historyId, existingFreezeState
           page: pages[controller.pageIndex],
         }) === false)) return;
     if (finalPage) {
+      if(definition.id==='tokyoChampionshipVictory'){
+        if(!controller.epilogue){
+          controller.epilogue=true;
+          showEpilogue(controller);
+        }
+        return;
+      }
       controller.finish('action');
       return;
     }
@@ -1311,7 +1321,8 @@ export function playMangaCutscene(scene, cutsceneId, options = {}) {
     characterRefs,
     context.playerCharacterId,
     context
-  ) + queueCutsceneBackdropAssets(scene, definition);
+  ) + queueCutsceneBackdropAssets(scene, definition)
+    + (definition.id==='tokyoChampionshipVictory'?queueEpilogue(scene):0);
 
   if (queued <= 0) {
     return beginOverlay(scene, definition, context, historyId);

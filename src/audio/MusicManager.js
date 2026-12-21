@@ -22,15 +22,22 @@ const lastTrackByPool = {};
 let unlockInstalled = false;
 let musicVolume = getMusicVolume();
 let stopToken = 0;
+let dialogueGain = 1;
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('tokyo-shift-aside', event => {
+    dialogueGain = event.detail ? 0.3 : 1;
+    if (!ctx || !master || !TRACKS[currentTrack]) return;
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(TRACKS[currentTrack].volume * musicVolume * dialogueGain, ctx.currentTime, 0.18);
+  });
   window.addEventListener('tokyo-shift-audio-settings', event => {
     musicVolume = Math.max(0, Math.min(1, Number(event.detail?.music) || 0));
     if (!ctx || !master || !currentTrack || !TRACKS[currentTrack]) return;
     const now = ctx.currentTime;
     master.gain.cancelScheduledValues(now);
     master.gain.setTargetAtTime(
-      Math.max(0.0001, TRACKS[currentTrack].volume * musicVolume),
+      Math.max(0.0001, TRACKS[currentTrack].volume * musicVolume * dialogueGain),
       now,
       0.035
     );
@@ -612,7 +619,7 @@ function runScheduler() {
         const now = ctx.currentTime;
         master.gain.cancelScheduledValues(now);
         master.gain.setTargetAtTime(
-          Math.max(0.0001, track.volume * musicVolume),
+          Math.max(0.0001, track.volume * musicVolume * dialogueGain),
           now,
           0.16
         );
@@ -652,7 +659,7 @@ function startTrack(key, poolName = null) {
   master.gain.cancelScheduledValues(ctx.currentTime);
   master.gain.setValueAtTime(0.0001, ctx.currentTime);
   master.gain.exponentialRampToValueAtTime(
-    Math.max(0.0001, TRACKS[key].volume * musicVolume),
+    Math.max(0.0001, TRACKS[key].volume * musicVolume * dialogueGain),
     ctx.currentTime + 0.28
   );
 
