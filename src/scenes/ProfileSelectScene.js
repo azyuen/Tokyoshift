@@ -92,7 +92,7 @@ export default class ProfileSelectScene extends Phaser.Scene {
       });
     }
 
-    window.TOKYO_SHIFT_SET_LOADING?.(1, 'DRIVERS READY');
+    window.TOKYO_SHIFT_SET_LOADING?.(1, 'READY');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       window.TOKYO_SHIFT_HIDE_SPLASH?.();
     }));

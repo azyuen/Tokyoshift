@@ -61,7 +61,7 @@ async function startTokyoShift() {
     // car rendering and opening-story dependencies wait until those screens open.
     const [BootScene, ProfileSelectScene] = await Promise.all([
       loadScene('BOOT SCENE', './scenes/BootScene.js?v=20261224-r818'),
-      loadScene('PROFILE SELECT', './scenes/ProfileSelectScene.js?v=20261224-r818'),
+      loadScene('PROFILE SELECT', './scenes/ProfileSelectScene.js?v=20261224-r819'),
     ]);
     const CharacterSelectScene = makeDeferredScene('CharacterSelectScene',
       '../scenes/CharacterSelectScene.js?v=20261026-r687');
