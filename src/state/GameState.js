@@ -403,12 +403,8 @@ function ensureProfileStore() {
   if (existing?.slots && Array.isArray(existing.slots)) {
     const store = normaliseProfileStore(existing);
 
-    if (profileStoreHasData(store)) {
-      // Keep an independent rolling rescue copy before any later mutation.
-      writeJson(PROFILE_STORE_BACKUP_KEY, store);
-      writeJson(PROFILE_STORE_KEY, store);
-      return store;
-    }
+    // Reading a healthy profile must never overwrite its recovery copy.
+    if (profileStoreHasData(store)) return store;
 
     // An empty-looking store can be the result of an interrupted write or an
     // older slot schema. Prefer a known-good multi-profile rescue copy.
@@ -478,18 +474,16 @@ function writeProfileStore(store) {
     ),
   };
 
-  // Preserve the last readable multi-profile store before replacing it.
-  const current = readJson(PROFILE_STORE_KEY);
-  if (profileStoreHasData(current)) {
-    writeJson(PROFILE_STORE_BACKUP_KEY, normaliseProfileStore(current));
+  // Boot reads the primary store first. Never publish a failed save to
+  // the rescue copy or legacy mirrors, even if setItem silently did nothing.
+  try {
+    const encoded = JSON.stringify(safe);
+    localStorage.setItem(PROFILE_STORE_KEY, encoded);
+    if (localStorage.getItem(PROFILE_STORE_KEY) !== encoded) return null;
+  } catch {
+    return null;
   }
-
-  writeJson(PROFILE_STORE_KEY, safe);
-
-  // A successful non-empty write becomes the new known-good rescue copy.
-  if (profileStoreHasData(safe)) {
-    writeJson(PROFILE_STORE_BACKUP_KEY, safe);
-  }
+  if (profileStoreHasData(safe)) writeJson(PROFILE_STORE_BACKUP_KEY, safe);
   return safe;
 }
 
@@ -725,7 +719,7 @@ export function importProfileBackup(index, payload) {
     createdAt: existing?.createdAt || payload.exportedAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  writeProfileStore(store);
+  if (!writeProfileStore(store)) throw new Error('BACKUP COULD NOT BE SAVED');
   if (safeStory && !persistArkonStorySave(slotIndex, safeStory))
     throw new Error('STORY BACKUP COULD NOT BE SAVED');
   if (!safeStory) removeKey(storySaveKey(slotIndex));
@@ -2032,7 +2026,7 @@ function writeActiveSlot(update) {
     updatedAt: new Date().toISOString(),
   };
 
-  writeProfileStore(store);
+  if (!writeProfileStore(store)) return null;
   mirrorActiveProfile(store.slots[activeIndex]);
   return store.slots[activeIndex];
 }
@@ -2055,7 +2049,7 @@ export function saveSessionState(registry) {
     if (!persistArkonStorySave(getActiveProfileIndex(), state)) return null;
   } else {
     if (getProfileGameMode() === ARKON_STORY_MODE) return null;
-    writeActiveSlot({ session: state });
+    if (!writeActiveSlot({ session: state })) return null;
   }
   return state;
 }
@@ -2079,7 +2073,7 @@ export function saveManualState(registry) {
     if (!persistArkonStorySave(getActiveProfileIndex(), state)) return null;
   } else {
     if (getProfileGameMode() === ARKON_STORY_MODE) return null;
-    writeActiveSlot({ manual: state, session: state });
+    if (!writeActiveSlot({ manual: state, session: state })) return null;
   }
   return state;
 }
@@ -2110,7 +2104,7 @@ export function restoreManualSave(registry) {
   if (state.gameMode === ARKON_STORY_MODE) {
     if (!persistArkonStorySave(getActiveProfileIndex(), state)) return null;
   }
-  else writeActiveSlot({ session: state });
+  else if (!writeActiveSlot({ session: state })) return null;
   return state;
 }
 

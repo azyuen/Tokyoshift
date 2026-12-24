@@ -40,7 +40,7 @@ import {
 import { playMusic } from '../audio/MusicManager.js?v=20260922-r99';
 import { shouldLaunchDevVaultStory, claimDevVaultStoryLoan } from '../data/devVaultStory.js?v=20261022-r643';
 import { queueSafeSceneStart } from '../ui/SafeSceneTransition.js?v=20261017-r573';
-import { saveSessionState } from '../state/GameState.js?v=20261029-r715';
+import { saveSessionState } from '../state/GameState.js?v=20261224-r817';
 import { restorePreferredCar } from '../state/CarSelection.js?v=20261018-r588';
 import { getMeetCharacterQuote } from '../data/characterRaceDialogue.js?v=20261016-r532';
 import { addSettingsButton } from '../ui/SettingsPanel.js?v=20261023-r667';
@@ -3138,6 +3138,20 @@ export default class MeetScene extends Phaser.Scene {
     // Meet navigation is map-only. Kept as a no-op for older refresh paths.
   }
 
+  captureWorkshopTravel() {
+    return ['cash', 'garageTier', 'workshopLocationId', 'carGarageLocations',
+      'meetStranded', 'cutscenesSeen'].map(key => [key, this.registry.get(key)]);
+  }
+
+  commitWorkshopTravel(before) {
+    if (saveSessionState(this.registry)) return true;
+    // Keep race results in memory. Undo only this journey so retries cost once.
+    for (const [key, value] of before) this.registry.set(key, value);
+    this.cashText?.setText('¥ ' + Number(this.registry.get('cash') || 0).toLocaleString('en-US'));
+    window.alert('Save failed. Garage travel cancelled. Keep the game open to protect your progress. Check available storage and try the garage again. Do not clear site data.');
+    return false;
+  }
+
   upgradeWorkshopFromMap(location, cost = 0, alreadyUnlocked = false) {
     if (!location) return;
 
@@ -3156,6 +3170,7 @@ export default class MeetScene extends Phaser.Scene {
     const ownedCarIds = this.registry.get('ownedCarIds') || [];
     const locations = { ...(this.registry.get('carGarageLocations') || {}) };
 
+    const before = this.captureWorkshopTravel();
     this.registry.set(
       'garageTier',
       Math.max(Number(this.registry.get('garageTier') || 0), targetTier)
@@ -3171,7 +3186,6 @@ export default class MeetScene extends Phaser.Scene {
     if (storyId) {
       if (storyId === 'canalYardUnlocked') markCutsceneSeen(this.registry, 'canalYardStoryPending');
       if (storyId === 'warehouseHqUnlocked') markCutsceneSeen(this.registry, 'warehouseHqStoryPending');
-      try { sessionStorage.setItem('tokyoShiftPendingCutscene', storyId); } catch (e) {}
     }
 
     // A newly purchased garage becomes home immediately, and the car the
@@ -3183,8 +3197,11 @@ export default class MeetScene extends Phaser.Scene {
 
     this.registry.set('meetStranded', false);
     this.cashText?.setText('¥ ' + Number(cash - price).toLocaleString('en-US'));
-    saveSessionState(this.registry);
+    if (!this.commitWorkshopTravel(before)) return false;
 
+    if (storyId) {
+      try { sessionStorage.setItem('tokyoShiftPendingCutscene', storyId); } catch (e) {}
+    }
     try {
       sessionStorage.setItem('tokyoShiftInternalReload', '1');
       sessionStorage.setItem('tokyoShiftForceGarage', '1');
@@ -3210,11 +3227,12 @@ export default class MeetScene extends Phaser.Scene {
     if (cash < cost) return;
 
     this.releaseDeferredCrewRecruitment();
+    const before = this.captureWorkshopTravel();
     this.registry.set('cash', cash - cost);
     this.registry.set('meetStranded', false);
     this.registry.set('workshopLocationId', destinationId);
     this.cashText?.setText('¥ ' + Number(cash - cost).toLocaleString('en-US'));
-    saveSessionState(this.registry);
+    if (!this.commitWorkshopTravel(before)) return false;
 
     // Meet -> Workshop proved unreliable as an in-Phaser scene handoff on
     // iOS/PWA: GarageScene starts (music changes) while the GPS overlay can
