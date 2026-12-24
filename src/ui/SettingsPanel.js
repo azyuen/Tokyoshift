@@ -1,3 +1,4 @@
+import { cloudEnabled } from '../cloud/CloudSync.js';
 import { addArkonStoryObjectiveButton } from './ArkonStoryObjective.js?v=20261023-r668';
 
 import { getAudioSettings, setAudioSettings } from '../audio/AudioSettings.js?v=20260921-r57';
@@ -1097,6 +1098,23 @@ export function showSettingsPanel(scene) {
   }).setOrigin(0.5).setDepth(184));
 
   controlsButton.on('pointerdown', () => showControlsPanel(scene));
+  if (cloudEnabled) {
+    const cloudButton = add(scene.add.rectangle(1000, 72, 168, 40, 0x102138, 1)
+      .setStrokeStyle(1, 0x45a8cc, 1).setInteractive({ useHandCursor: true }).setDepth(183));
+    add(scene.add.text(1000, 72, 'CLOUD SAVE', {
+      fontFamily: PIXEL_FONT, fontSize: '6px', color: '#c6efff',
+    }).setOrigin(0.5).setDepth(184));
+    cloudButton.on('pointerdown', () => {
+      if (!window.confirm('Return to the driver screen to manage Google cloud saves?')) return;
+      if (transitioning) return;
+      transitioning = true;
+      close();
+      for (const key of ['tokyoShiftInternalReload','tokyoShiftForceGarage','tokyoShiftOpenSettingsAfterReload','tokyoShiftBootMessage']) {
+        try { sessionStorage.removeItem(key); } catch {}
+      }
+      window.location.reload();
+    });
+  }
 
   let settings = getAudioSettings();
 

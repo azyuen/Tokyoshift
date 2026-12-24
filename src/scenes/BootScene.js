@@ -1,3 +1,4 @@
+import { cloudEnabled, initCloud } from '../cloud/CloudSync.js';
 import { characters, getCharacterAssetUrl } from '../data/characters.js?v=20261023-r653';
 import {
   createDefaultGameState,
@@ -83,12 +84,13 @@ export default class BootScene extends Phaser.Scene {
       return;
     }
 
+    if (cloudEnabled) initCloud();
     const hasProfiles = getProfileSlots().some(slot => slot.occupied);
 
     // A normal app launch/refresh starts at the driver board. Controlled
     // internal reloads (workshop changes, profile switches, tutorial handoff)
     // bypass it so those transitions remain immediate and deterministic.
-    if (!this.internalReload && !this.forceGarage && hasProfiles) {
+    if (!this.internalReload && !this.forceGarage && (hasProfiles || cloudEnabled)) {
       this.scene.start('ProfileSelectScene');
       return;
     }

@@ -1,0 +1,9 @@
+# Tokyo SHIFT — Google cloud save setup
+
+1. In the Firebase console, create a project (Analytics optional). Register a web app under Project settings → Your apps; put its public `firebaseConfig` object in `src/cloud/firebaseConfig.js`. Do not add a service-account key or private credentials.
+2. In Authentication → Sign-in method, enable Google and select the project support email. In Authentication → Settings → Authorized domains add `azyuen.github.io`.
+3. Create the default Cloud Firestore database in production mode, using a region convenient for the players. Under Firestore → Rules, replace its default rules with the contents of the repository's `firestore.rules` and Publish. These rules restrict data to the authenticated UID. Do not use test-mode rules. Alternatively, with Firebase CLI configured for the correct project, use `firebase deploy --only firestore:rules`.
+4. Deploy the game. The optional Cloud Save button appears on the driver board and in Settings when the public config is present.
+5. Sign in and link existing device drivers or retrieve cloud progress. Save now, then test on a second device with the same Google account. Read any conflict prompts before choosing.
+
+The existing guest save is retained separately. All three drivers (including manual/session state and Arkon Story Mode) are synced as a snapshot; five previous changed versions are retained. Only locally committed progress gets uploaded, every minute while online and at suitable visibility/network changes. Google login and network are not needed to use already cached device saves. A cloud checkpoint restore replaces the linked account's entire driver set, not one individual driver. Avoid simultaneous play on the same account; conflicting device updates require a choice. Download a device copy before replacing unsynced progress.

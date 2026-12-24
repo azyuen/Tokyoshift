@@ -1,3 +1,4 @@
+import { saveSessionState } from '../state/GameState.js?v=20261024-r675';
 const PIXEL_FONT = '"Silkscreen", monospace';
 
 export default class ResultScene extends Phaser.Scene {
@@ -70,16 +71,6 @@ export default class ResultScene extends Phaser.Scene {
     if (outcome === 'win') this.registry.set('wins', wins + 1);
     if (outcome === 'loss') this.registry.set('losses', losses + 1);
 
-    try {
-      localStorage.setItem('tokyoShiftProfile', JSON.stringify({
-        selectedCarId: this.registry.get('selectedCarId') || 'ae86',
-        wins: this.registry.get('wins') ?? 0,
-        losses: this.registry.get('losses') ?? 0,
-        cash: this.registry.get('cash') ?? 25000,
-        playerCharacterId: this.registry.get('playerCharacterId') || 'renMizuno',
-      }));
-    } catch (e) {
-      // Ignore unavailable storage.
-    }
+    saveSessionState(this.registry);
   }
 }

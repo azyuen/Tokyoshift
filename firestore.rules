@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tokyoShiftAccounts/{uid}/saves/{docId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validChunk() {
+        return docId.matches('save-[0-5]-([0-9]|[12][0-9])')
+          && request.resource.data.keys().hasOnly(['revision', 'payload'])
+          && request.resource.data.revision is int
+          && request.resource.data.revision > 0
+          && request.resource.data.payload is string
+          && request.resource.data.payload.size() <= 720000;
+      }
+      function validHead() {
+        return docId == 'head'
+          && request.resource.data.keys().hasOnly(['schema', 'revision', 'hash', 'chunks', 'history', 'updatedAt'])
+          && request.resource.data.schema == 1
+          && request.resource.data.revision is int
+          && request.resource.data.revision > 0
+          && request.resource.data.hash is string
+          && request.resource.data.hash.matches('[a-f0-9]{64}')
+          && request.resource.data.chunks is int
+          && request.resource.data.chunks >= 1
+          && request.resource.data.chunks <= 30
+          && request.resource.data.history is list
+          && request.resource.data.history.size() <= 5
+          && request.resource.data.updatedAt == request.time;
+      }
+      allow get, list: if owner();
+      allow create, update: if owner() && (validHead() || validChunk());
+      allow delete: if owner() && docId.matches('save-[0-5]-([0-9]|[12][0-9])');
+    }
+  }
+}

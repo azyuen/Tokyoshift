@@ -1,3 +1,5 @@
+import { cloudEnabled, initCloud, syncCloud } from '../cloud/CloudSync.js';
+import { addCloudButton } from '../ui/CloudPanel.js';
 import { characters } from '../data/characters.js?v=20261023-r653';
 import { cars } from '../data/cars.js?v=20261026-r687';
 import {
@@ -81,6 +83,14 @@ export default class ProfileSelectScene extends Phaser.Scene {
     this.drawProfiles();
     this.buildContinueButton();
     this.refreshSelection();
+    if (cloudEnabled) {
+      addCloudButton(this);
+      initCloud().then(ready => {
+        if (ready && this.scene.isActive()) syncCloud({
+          canRestore: () => this.scene.isActive() && !this.transitioning && !this.modeSelectOpen && !this._cloudOverlay,
+        });
+      });
+    }
 
     window.TOKYO_SHIFT_SET_LOADING?.(1, 'DRIVERS READY');
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -355,7 +365,7 @@ export default class ProfileSelectScene extends Phaser.Scene {
   }
 
   selectProfile(index) {
-    if (this.transitioning) return;
+    if (this.transitioning || this._cloudOverlay) return;
     this.selectedProfileIndex = Phaser.Math.Clamp(Number(index) || 0, 0, 2);
     this.refreshSelection();
   }
@@ -391,7 +401,7 @@ export default class ProfileSelectScene extends Phaser.Scene {
   }
 
   confirmSelectedProfile() {
-    if (this.transitioning) return;
+    if (this.transitioning || this._cloudOverlay) return;
 
     const index = Phaser.Math.Clamp(Number(this.selectedProfileIndex) || 0, 0, 2);
     const slot = this.slots[index];

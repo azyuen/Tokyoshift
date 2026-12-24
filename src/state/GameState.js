@@ -1,3 +1,4 @@
+import { saveStorage, clearEmptyRecovery } from '../cloud/CloudLocal.js';
 import { playableCharacterOrder, rivalCharacterOrder } from '../data/characters.js?v=20261010-r459';
 import { createDefaultProCircuitState, normaliseProCircuitState } from '../data/proCircuit.js?v=20261030-r739';
 import {
@@ -316,7 +317,7 @@ export function createFreshRunStateFromRegistry(registry) {
 
 function readJson(key) {
   try {
-    const value = localStorage.getItem(key);
+    const value = saveStorage().getItem(key);
     return value ? JSON.parse(value) : null;
   } catch (e) {
     return null;
@@ -325,7 +326,7 @@ function readJson(key) {
 
 function writeJson(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    saveStorage().setItem(key, JSON.stringify(value));
     return true;
   } catch (e) {
     return false;
@@ -334,7 +335,7 @@ function writeJson(key, value) {
 
 function removeKey(key) {
   try {
-    localStorage.removeItem(key);
+    saveStorage().removeItem(key);
   } catch (e) {}
 }
 
@@ -478,12 +479,13 @@ function writeProfileStore(store) {
   // the rescue copy or legacy mirrors, even if setItem silently did nothing.
   try {
     const encoded = JSON.stringify(safe);
-    localStorage.setItem(PROFILE_STORE_KEY, encoded);
-    if (localStorage.getItem(PROFILE_STORE_KEY) !== encoded) return null;
+    saveStorage().setItem(PROFILE_STORE_KEY, encoded);
+    if (saveStorage().getItem(PROFILE_STORE_KEY) !== encoded) return null;
   } catch {
     return null;
   }
   if (profileStoreHasData(safe)) writeJson(PROFILE_STORE_BACKUP_KEY, safe);
+  else { try { clearEmptyRecovery(); } catch {} }
   return safe;
 }
 
