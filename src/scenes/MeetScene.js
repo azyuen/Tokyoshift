@@ -40,7 +40,7 @@ import {
 import { playMusic } from '../audio/MusicManager.js?v=20260922-r99';
 import { shouldLaunchDevVaultStory, claimDevVaultStoryLoan } from '../data/devVaultStory.js?v=20261022-r643';
 import { queueSafeSceneStart } from '../ui/SafeSceneTransition.js?v=20261017-r573';
-import { saveSessionState } from '../state/GameState.js?v=20261224-r817';
+import { saveSessionState, saveFailureReason } from '../state/GameState.js?v=20261224-r817';
 import { restorePreferredCar } from '../state/CarSelection.js?v=20261018-r588';
 import { getMeetCharacterQuote } from '../data/characterRaceDialogue.js?v=20261016-r532';
 import { addSettingsButton } from '../ui/SettingsPanel.js?v=20261023-r667';
@@ -3148,7 +3148,8 @@ export default class MeetScene extends Phaser.Scene {
     // Keep race results in memory. Undo only this journey so retries cost once.
     for (const [key, value] of before) this.registry.set(key, value);
     this.cashText?.setText('¥ ' + Number(this.registry.get('cash') || 0).toLocaleString('en-US'));
-    window.alert('Save failed. Garage travel cancelled. Keep the game open to protect your progress. Check available storage and try the garage again. Do not clear site data.');
+    window.alert('Garage travel cancelled. ' + saveFailureReason() +
+      ' Keep the game open. Try Settings → Profile Backup → Export before retrying. Do not clear site data.');
     return false;
   }
 

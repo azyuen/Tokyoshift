@@ -24,7 +24,7 @@ import {
   setActiveProfileIndex,
   saveSessionState,
   saveIdentityState,
-  exportProfileBackup,
+  exportCurrentProfile,
   importProfileBackup,
 } from '../state/GameState.js?v=20261024-r675';
 import { addDevCutsceneButton } from './CutsceneTester.js?v=20261009-r451';
@@ -209,15 +209,8 @@ function safeBackupFilenamePart(value = 'driver') {
 }
 
 function downloadProfileBackup(scene, profileIndex) {
-  // Export the exact state currently on screen, not merely the last action
-  // that happened to trigger an autosave. This matters on iPad where the PWA
-  // may be reloaded or evicted immediately after the backup is made.
-  if (profileIndex === getActiveProfileIndex()) {
-    saveSessionState(scene.registry);
-  }
-
   const build = String(document.getElementById('build-stamp')?.textContent || 'UNKNOWN');
-  const payload = exportProfileBackup(profileIndex, build);
+  const payload = exportCurrentProfile(scene.registry, profileIndex, build);
   if (!payload) return false;
 
   // Make sure the payload itself survives JSON serialisation before offering

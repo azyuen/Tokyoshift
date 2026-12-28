@@ -467,6 +467,34 @@ function ensureProfileStore() {
   return store;
 }
 
+let failureReason = '';
+let canExportLive = false;
+export function saveFailureReason() { return failureReason; }
+
+function writeVerifiedStore(encoded) {
+  const storage = saveStorage();
+  try {
+    storage.setItem(PROFILE_STORE_KEY, encoded);
+  } catch (error) {
+    if (error?.name !== 'QuotaExceededError') throw error;
+    // Only reclaim a legacy mirror that exactly duplicates the current slot.
+    // Leave the primary, recovery copy, manual saves and other accounts alone.
+    const previous = JSON.parse(storage.getItem(PROFILE_STORE_KEY));
+    const slot = previous?.slots?.[getActiveProfileIndex()];
+    const mirror = storage.getItem(SESSION_KEY);
+    if (!slot?.session || mirror !== JSON.stringify(slot.session)) throw error;
+    storage.removeItem(SESSION_KEY);
+    try {
+      storage.setItem(PROFILE_STORE_KEY, encoded);
+    } finally {
+      if (storage.getItem(PROFILE_STORE_KEY) !== encoded) {
+        storage.setItem(SESSION_KEY, mirror);
+      }
+    }
+  }
+  return storage.getItem(PROFILE_STORE_KEY) === encoded;
+}
+
 function writeProfileStore(store) {
   const safe = {
     version: 1,
@@ -479,9 +507,14 @@ function writeProfileStore(store) {
   // the rescue copy or legacy mirrors, even if setItem silently did nothing.
   try {
     const encoded = JSON.stringify(safe);
-    saveStorage().setItem(PROFILE_STORE_KEY, encoded);
-    if (saveStorage().getItem(PROFILE_STORE_KEY) !== encoded) return null;
-  } catch {
+    if (!writeVerifiedStore(encoded)) {
+      failureReason = 'The device did not retain the new save.';
+      return null;
+    }
+  } catch (error) {
+    failureReason = error?.name === 'QuotaExceededError' ? 'Browser save storage is full.'
+      : error?.name === 'SecurityError' ? 'Browser storage access is blocked.'
+      : 'Device save failed (' + (error?.name || 'unknown error') + ').';
     return null;
   }
   if (profileStoreHasData(safe)) writeJson(PROFILE_STORE_BACKUP_KEY, safe);
@@ -660,6 +693,22 @@ export function getProfileState(index, preferSession = true) {
   return preferSession
     ? (slot.session || slot.manual || null)
     : (slot.manual || slot.session || null);
+}
+
+export function exportCurrentProfile(registry, index, build) {
+  if (index !== getActiveProfileIndex()) return exportProfileBackup(index, build);
+  const saved = saveSessionState(registry);
+  if (saved) return exportProfileBackup(index, build);
+  // Never promote a sandbox or a different driver's registry to a real save.
+  if (!canExportLive) return null;
+  const live = snapshotRegistry(registry);
+  const backup = exportProfileBackup(index, build);
+  if (live.gameMode === ARKON_STORY_MODE) {
+    if (!backup || !isArkonProfile(backup.state)) return null;
+    return {...backup, formatVersion: 2, storyState: live, selectedMode: ARKON_STORY_MODE};
+  }
+  return {...(backup || {format:'TOKYO_SHIFT_PROFILE_BACKUP', formatVersion:1,
+    gameBuild:build, exportedAt:new Date().toISOString(), slot:index+1}), state:live};
 }
 
 export function exportProfileBackup(index, build = 'R247') {
@@ -2034,6 +2083,8 @@ function writeActiveSlot(update) {
 }
 
 export function saveSessionState(registry) {
+  canExportLive = false;
+  failureReason = 'Replay mode blocks saving.';
   // R569: dev rehearsal is intentionally an in-memory sandbox. Do not persist
   // its temporary workshop, race flags or cutscene progress to the real slot.
   if ((registry?.get?.('__chapter08DevReplay') === true &&
@@ -2044,15 +2095,21 @@ export function saveSessionState(registry) {
       registry?.get?.('__arkonStoryPlayableReplay') === true ||
       (registry?.get?.('__proSponsorPlayableReplay') === true &&
        Number(registry.get('__proSponsorReplayOwnerSlot')) === getActiveProfileIndex())) return null;
+  failureReason = 'The active driver slot changed.';
   if (!registryOwnsActiveProfile(registry)) return null;
+  failureReason = 'The active story or career mode changed.';
   const state = snapshotRegistry(registry);
   if (state.gameMode === ARKON_STORY_MODE) {
     if (getProfileGameMode() !== ARKON_STORY_MODE) return null;
+    canExportLive = true;
+    failureReason = 'Story save verification failed.';
     if (!persistArkonStorySave(getActiveProfileIndex(), state)) return null;
   } else {
     if (getProfileGameMode() === ARKON_STORY_MODE) return null;
+    canExportLive = true;
     if (!writeActiveSlot({ session: state })) return null;
   }
+  failureReason = '';
   return state;
 }
 
