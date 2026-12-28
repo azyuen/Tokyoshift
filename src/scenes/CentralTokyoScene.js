@@ -1913,7 +1913,7 @@ export default class CentralTokyoScene extends Phaser.Scene {
 
     listings.forEach((listing, index) => {
       const car = cars[listing.carId];
-      const x = isOpen ? CARDS.x + 190 + index * 365 : CARDS.x + 194 + index * 364;
+      const x = CARDS.x + 194 + index * 364;
       const selected = this.autoMarketShowcaseActive && index === this.selectedIndex;
       const modelOwnedCount = countOwnedCarModel(
         this.registry.get('ownedCarIds') || [],

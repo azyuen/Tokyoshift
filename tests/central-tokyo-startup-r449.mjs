@@ -38,3 +38,58 @@ test('scene bootstrap names and preload code remain callable', () => {
   assert.match(central, /  create\(\) \{/);
   assert.match(central, /  renderLocation\(locationId, assetsAttempted = false\) \{/);
 });
+
+// Exercise the market's actual draw methods without loading Phaser or art.
+// In particular, no professional-circuit locals exist in this scene path.
+for (const room of ['new', 'used']) {
+  test('Auto Market renders all three ' + room + ' car cards and the selected details', () => {
+    const constants = central.match(/^const (?:PIXEL_FONT|BODY_FONT|STAGE|SIDE|CARDS) = .*;$/gm);
+    const draw = new Function('cars', 'Phaser', 'countOwnedCarModel', 'money',
+      constants.join('\n') + '\nreturn ({\n' +
+      method('drawAutoMarket', 'drawAutoMarketStaff') + ',\n' +
+      method('drawMarketCarRoom', 'animateMarketCarIn') + '\n});');
+    const listings = ['a', 'b', 'c'].map(carId => ({
+      carId, price: 100000, conditionLabel: 'CLEAN STREET CAR',
+    }));
+    const cars = Object.fromEntries(listings.map(({carId}) => [carId, {shortName: carId}]));
+    const renderer = draw(cars, {Math: {Clamp: (n, lo, hi) => Math.min(hi, Math.max(lo, n))}},
+      () => 0, String);
+    const cards = [];
+    const object = () => ({
+      setStrokeStyle() { return this; },
+      setDepth() { return this; },
+      setInteractive() { return this; },
+      setOrigin() { return this; },
+      on() { return this; },
+    });
+    let details;
+    const scene = {
+      ...renderer,
+      autoMarketRoom: room,
+      selectedIndex: 0,
+      registry: {get: () => []},
+      getNewCarListings: () => listings,
+      getAllNewCarListings: () => listings,
+      getUsedCarListings: () => listings,
+      getMarketBayPoses: () => listings.map((_, index) => ({x: index, y: 0, w: 242})),
+      createCarDisplay: () => [],
+      shiftMarketCarArtwork() {},
+      addContent: item => item,
+      add: {
+        rectangle(x, y, w, h) {
+          if (w === 340 && h === 116) cards.push(x);
+          return object();
+        },
+        text: object,
+      },
+      drawNavigation() {},
+      drawAutoMarketRoomTabs() {},
+      drawAutoMarketStaff() {},
+      marketCarClassDrive: () => 'CLASS A',
+      drawAutoMarketSide: (listing, selectedRoom) => { details = [listing, selectedRoom]; },
+    };
+    scene.drawAutoMarket();
+    assert.deepEqual(cards, [218, 582, 946]);
+    assert.deepEqual(details, [listings[0], room]);
+  });
+}
