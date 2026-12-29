@@ -3,9 +3,10 @@ import { characters, getCharacterAssetUrl } from '../data/characters.js?v=202610
 import {
   createDefaultGameState,
   readSessionState,
+  applyGuestGalantRecovery,
   applyStateToRegistry,
   getProfileSlots,
-} from '../state/GameState.js?v=20261024-r675';
+} from '../state/GameState.js?v=20261229-r821';
 import { startSceneLoading } from '../ui/LoadingScreen.js?v=20261005-r355';
 
 export default class BootScene extends Phaser.Scene {
@@ -67,6 +68,14 @@ export default class BootScene extends Phaser.Scene {
     // Session state is the authoritative autosave. readSessionState() still
     // falls back to a legacy manual record for old profiles, but new gameplay
     // no longer exposes restore points that could undo race consequences.
+    if (!this.preserveRegistry) {
+      try {
+        const recovery = applyGuestGalantRecovery();
+        if (recovery === 'save-failed') console.warn('[Tokyo SHIFT] Guest recovery could not be persisted; original save retained.');
+      } catch (error) {
+        console.warn('[Tokyo SHIFT] Guest recovery skipped:', error);
+      }
+    }
     const saved = readSessionState();
     const state = this.preserveRegistry
       ? { gameOver: Boolean(this.registry.get('gameOver')) }
@@ -105,3 +114,4 @@ export default class BootScene extends Phaser.Scene {
       : state.gameOver ? 'RunOverScene' : 'GarageScene');
   }
 }
+

@@ -1,4 +1,4 @@
-import { saveStorage, clearEmptyRecovery } from '../cloud/CloudLocal.js';
+import { saveStorage, clearEmptyRecovery, pageAccount } from '../cloud/CloudLocal.js';
 import { playableCharacterOrder, rivalCharacterOrder } from '../data/characters.js?v=20261010-r459';
 import { createDefaultProCircuitState, normaliseProCircuitState } from '../data/proCircuit.js?v=20261030-r739';
 import {
@@ -14,6 +14,8 @@ import { syncCrewHeroCarModels } from '../data/crewHeroBuilds.js';
 import { migrateRetiredEvoIX, migrateRetiredEJ1 } from '../data/carRetirement.js?v=20261014-r503';
 import { migrateCanonicalCarModels } from '../data/canonicalCarMigration.js?v=20261015-r520';
 import { getDefaultFactoryPaintColor } from '../data/factoryPaintPalettes.js?v=20261020-r623';
+
+import { planGuestGalantRecovery, GALANT_DEVICE_RECEIPT, hasGalantRecovery } from './GuestGalantRecovery.js?v=20261229-r821';
 
 export const SAVE_KEY = 'tokyoShiftSaveState';
 export const SESSION_KEY = 'tokyoShiftProfile';
@@ -763,6 +765,32 @@ export function readManualSave() {
   const index = getActiveProfileIndex();
   if (getProfileGameMode(index) === ARKON_STORY_MODE) return readArkonStorySave(index);
   return ensureProfileStore().slots[index]?.manual || null;
+}
+
+// Apply to already-persisted guest data on boot, not the live registry and
+// not a full backup import. The primary store is the authoritative commit.
+export function applyGuestGalantRecovery() {
+  if (pageAccount) return 'not-guest';
+  const index = getActiveProfileIndex();
+  const store = ensureProfileStore();
+  const slot = store.slots[index];
+  const plan = planGuestGalantRecovery(slot);
+  if (plan.status === 'already') {
+    writeJson(GALANT_DEVICE_RECEIPT, true);
+    return 'already';
+  }
+  if (plan.status !== 'ready') return plan.status;
+  if (readJson(GALANT_DEVICE_RECEIPT)) return 'already';
+  store.slots[index] = plan.slot;
+  const committed = writeProfileStore(store);
+  if (!committed || !hasGalantRecovery(ensureProfileStore().slots[index]?.session || ensureProfileStore().slots[index]?.manual)) {
+    return 'save-failed';
+  }
+  // A receipt in the primary save blocks repeats even if this tiny additional
+  // marker fails to persist. It also protects a later import of pre-grant saves.
+  writeJson(GALANT_DEVICE_RECEIPT, true);
+  mirrorActiveProfile(committed.slots[index]);
+  return 'recovered';
 }
 
 export function readSessionState() {
@@ -2146,3 +2174,4 @@ export function saveProTransaction(registry, changes) {
     throw error;
   }
 }
+
