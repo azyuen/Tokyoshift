@@ -1,5 +1,11 @@
 [
   {
+    "id": "garage-save-quota-r823",
+    "paths": ["src/cloud/CloudLocal.js", "src/state/GameState.js", "src/scenes/MeetScene.js", "src/scenes/RaceScene.js", "tests/garage-save-quota-r823.mjs"],
+    "commands": ["node --test tests/garage-save-quota-r823.mjs tests/garage-save-r817.mjs tests/cloud-saves-r818.mjs"],
+    "artifacts": []
+  },
+  {
     "id": "arkon-ch01-ch02-r685",
     "paths": [
       "src/data/arkonChapter01Revised.js",

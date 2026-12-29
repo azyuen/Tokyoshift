@@ -60,7 +60,7 @@ async function startTokyoShift() {
     // Existing profiles only need boot and the driver board. New-driver art,
     // car rendering and opening-story dependencies wait until those screens open.
     const [BootScene, ProfileSelectScene] = await Promise.all([
-      loadScene('BOOT SCENE', './scenes/BootScene.js?v=20261229-r821'),
+      loadScene('BOOT SCENE', './scenes/BootScene.js?v=20261229-r823'),
       loadScene('PROFILE SELECT', './scenes/ProfileSelectScene.js?v=20261224-r819'),
     ]);
     const CharacterSelectScene = makeDeferredScene('CharacterSelectScene',
@@ -83,9 +83,9 @@ async function startTokyoShift() {
     const OshiageScene = makeDeferredScene('OshiageScene',
       '../scenes/OshiageScene.js?v=20261026-r687');
     const MeetScene = makeDeferredScene('MeetScene',
-      '../scenes/MeetScene.js?v=20261229-r822');
+      '../scenes/MeetScene.js?v=20261229-r823');
     const RaceScene = makeDeferredScene('RaceScene',
-      '../scenes/RaceScene.js?v=20261216-r814');
+      '../scenes/RaceScene.js?v=20261229-r823');
     const DevVaultStoryScene = makeDeferredScene('DevVaultStoryScene',
       '../scenes/DevVaultStoryScene.js?v=20261026-r687');
     const FourLaneTestScene = makeDeferredScene('FourLaneTestScene',

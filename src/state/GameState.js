@@ -1,4 +1,4 @@
-import { saveStorage, clearEmptyRecovery, pageAccount } from '../cloud/CloudLocal.js';
+import { saveStorage, clearEmptyRecovery, pageAccount, writeCareerPrimary } from '../cloud/CloudLocal.js';
 import { playableCharacterOrder, rivalCharacterOrder } from '../data/characters.js?v=20261010-r459';
 import { createDefaultProCircuitState, normaliseProCircuitState } from '../data/proCircuit.js?v=20261030-r739';
 import {
@@ -481,8 +481,7 @@ function writeProfileStore(store) {
   // the rescue copy or legacy mirrors, even if setItem silently did nothing.
   try {
     const encoded = JSON.stringify(safe);
-    saveStorage().setItem(PROFILE_STORE_KEY, encoded);
-    if (saveStorage().getItem(PROFILE_STORE_KEY) !== encoded) return null;
+    if (!writeCareerPrimary(encoded)) return null;
   } catch {
     return null;
   }
@@ -682,6 +681,25 @@ export function exportProfileBackup(index, build = 'R247') {
     exportedAt: new Date().toISOString(),
     slot: slotIndex + 1,
     state: clonePlain(normaliseState(state)),
+  };
+}
+
+// An emergency export must use the live registry, not the last persisted
+// checkpoint: storage may be the reason the player needs this file.
+export function exportLiveCareerBackup(registry, build = 'UNKNOWN') {
+  if (!registryOwnsActiveProfile(registry) ||
+      registry.get('gameMode') === ARKON_STORY_MODE ||
+      getProfileGameMode() === ARKON_STORY_MODE ||
+      ['__chapter08DevReplay','__storyArchiveSceneReplay','__devVaultStoryRaceActive',
+       '__arkonStoryPlayableReplay','__proSponsorPlayableReplay'].some(k=>registry.get(k)===true)) return null;
+  const index = getActiveProfileIndex();
+  const state = snapshotRegistry(registry);
+  const story = isArkonProfile(state) ? readArkonStorySave(index) : null;
+  return {
+    format:'TOKYO_SHIFT_PROFILE_BACKUP', formatVersion:story ? 2 : 1,
+    ...(story ? {storyState:clonePlain(normaliseState(story)), selectedMode:'career'} : {}),
+    gameBuild:String(build), exportedAt:new Date().toISOString(), slot:index+1,
+    state:clonePlain(state),
   };
 }
 

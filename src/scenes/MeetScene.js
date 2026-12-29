@@ -40,7 +40,7 @@ import {
 import { playMusic } from '../audio/MusicManager.js?v=20260922-r99';
 import { shouldLaunchDevVaultStory, claimDevVaultStoryLoan } from '../data/devVaultStory.js?v=20261022-r643';
 import { queueSafeSceneStart } from '../ui/SafeSceneTransition.js?v=20261017-r573';
-import { saveSessionState } from '../state/GameState.js?v=20261224-r817';
+import { saveSessionState, exportLiveCareerBackup } from '../state/GameState.js?v=20261229-r823';
 import { restorePreferredCar } from '../state/CarSelection.js?v=20261018-r588';
 import { getMeetCharacterQuote } from '../data/characterRaceDialogue.js?v=20261016-r532';
 import { addSettingsButton } from '../ui/SettingsPanel.js?v=20261023-r667';
@@ -3151,7 +3151,26 @@ export default class MeetScene extends Phaser.Scene {
     // Keep race results in memory. Undo only this journey so retries cost once.
     for (const [key, value] of before) this.registry.set(key, value);
     this.cashText?.setText('¥ ' + Number(this.registry.get('cash') || 0).toLocaleString('en-US'));
-    window.alert('Save failed. Garage travel cancelled. Keep the game open to protect your progress. Check available storage and try the garage again. Do not clear site data.');
+    const warning = 'Save failed. Garage travel cancelled. Keep the game open to protect your progress. Do not clear site data.';
+    // If the device refuses even the reduced primary, offer an importable
+    // backup of the *current* race progress, not the older disk checkpoint.
+    if (typeof window.confirm === 'function' &&
+        this.registry.get('gameMode') !== 'arkonStory') {
+      if (window.confirm(warning + '\nDownload an emergency recovery file before trying again?')) {
+        try {
+          const payload = exportLiveCareerBackup(this.registry, 'R823');
+          if (!payload) throw new Error('Live profile unavailable');
+          const url = URL.createObjectURL(new Blob([JSON.stringify(payload)], {type:'application/json'}));
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = 'TokyoSHIFT_emergency_' + (payload.slot) + '.json';
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1200);
+        } catch { window.alert('Emergency export could not be opened. Keep the game open and try again.'); }
+      }
+    } else window.alert(warning + ' Check available storage and try the garage again.');
     return false;
   }
 

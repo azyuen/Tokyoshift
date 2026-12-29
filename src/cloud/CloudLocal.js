@@ -40,6 +40,81 @@ export function storageFor(storage, uid) {
   };
 }
 export function saveStorage() { return storageFor(localStorage, pageAccount); }
+// A career primary contains every slot's manual and session state. Near the
+// browser quota, its *identical* rescue/mirror copies can prevent replacing
+// the primary even though the career itself fits. Never reclaim distinct
+// snapshots, Story saves, other accounts, or unrelated site data.
+function redundantCareerKeys(read, primary) {
+  const store = parse(primary);
+  if (!Array.isArray(store?.slots) || !store.slots.some(Boolean)) return [];
+  const index = Number(parse(read(ACTIVE)));
+  if (!Number.isInteger(index) || index < 0 || index >= store.slots.length) return [];
+  const slot = store.slots[index];
+  const manual = slot?.manual;
+  const session = slot?.session || manual;
+  const duplicates = [];
+  for (const [key, value] of [[MANUAL, manual], [SESSION, session]]) {
+    if (value && read(key) === JSON.stringify(value)) duplicates.push([key,read(key)]);
+  }
+  if (read(BACKUP) === primary) duplicates.push([BACKUP,primary]);
+  return duplicates;
+}
+
+export function writeCareerPrimary(encoded, storage = localStorage, uid = pageAccount) {
+  const scoped = storageFor(storage, uid);
+  let previous;
+  try { previous = scoped.getItem(STORE); } catch { return false; }
+  const tryWrite = () => {
+    try {
+      scoped.setItem(STORE, encoded);
+      return scoped.getItem(STORE) === encoded;
+    } catch { return false; }
+  };
+  if (tryWrite()) return true;
+  // A failed write must leave the previous authoritative primary untouched.
+  // Do not reclaim anything if there is no verified previous store.
+  try {
+    if (!previous || scoped.getItem(STORE) !== previous) return false;
+    const redundant = redundantCareerKeys(key => scoped.getItem(key), previous);
+    if (!redundant.length) return false;
+    if (uid) {
+      // Account saves share a single envelope: reclaim duplicates and replace
+      // the primary in one atomic write. Failed attempts leave it unchanged.
+      const envelope = parse(storage.getItem(PREFIX + uid));
+      if (!object(envelope) || envelope[STORE] !== previous) return false;
+      envelope[STORE] = encoded;
+      for (const [key,value] of redundant) {
+        if (envelope[key] !== value) continue;
+        delete envelope[key];
+        try {
+          scoped.replace(envelope);
+          if (scoped.getItem(STORE) === encoded) return true;
+        } catch {}
+      }
+      return false;
+    }
+    const removed = new Map();
+    try {
+      for (const [key,value] of redundant) {
+        if (scoped.getItem(STORE) !== previous) return false;
+        if (scoped.getItem(key) !== value) continue;
+        removed.set(key,value);
+        scoped.removeItem(key);
+        if (tryWrite()) return true;
+      }
+    } finally {
+      // On a real failure restore exact mirrors, with the original primary
+      // still authoritative. Never roll back a primary that committed.
+      if (scoped.getItem(STORE) === previous) {
+        for (const [key,value] of removed) {
+          try { scoped.setItem(key,value); } catch {}
+        }
+      }
+    }
+  } catch {}
+  return false;
+}
+
 export function setSelectedAccount(uid, storage = localStorage) {
   if (uid) storage.setItem(ACCOUNT_SELECTION, uid); else storage.removeItem(ACCOUNT_SELECTION);
   if (selectedAccount(storage) !== (uid || null)) throw new Error('Account selection could not be saved');
