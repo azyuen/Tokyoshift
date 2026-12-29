@@ -1,7 +1,7 @@
 // Meet progress calls-to-action. Only unfinished, player-initiated regional
-// hurdles appear here; the first organic seven-driver invitation stays in story.
+// hurdles appear here; invitations are optional narrative, not a progression gate.
 import {
-  getTunerTeamChallengeState, isTunerTeamChallengeEligible,
+  getTunerTeamChallengeState, isTunerTeamChallengeEligible, REGION_CHAMPIONSHIP_ORDER,
 } from './tunerChallenges.js?v=20261016-r550';
 import { isCrewComplete, getCrewBattleProgress } from './crewSystem.js?v=20261016-r550';
 
@@ -12,8 +12,8 @@ export const MEET_PROGRESSION_BADGES = Object.freeze({
 });
 
 export function getMeetProgressionActions(source, regionId, hasCar = true) {
-  const region = String(regionId || '').toUpperCase();
-  if (!hasCar || !region) return [];
+  const region = String(regionId || '').trim().toUpperCase();
+  if (!hasCar || !REGION_CHAMPIONSHIP_ORDER.includes(region)) return [];
   const state = getTunerTeamChallengeState(source, region);
   const actions = [];
   // Arkon earns his FIRST regional challenge through his Chapter 02 story.
@@ -22,14 +22,20 @@ export function getMeetProgressionActions(source, regionId, hasCar = true) {
   const arkonFirstRegional=region==='ODAIBA' &&
     get('gameMode')==='arkonStory' && Boolean(get('arkonStoryChapter02Done')) &&
     !state.championEarned;
-  // All ordinary Career invitations retain their existing conditions.
-  if (arkonFirstRegional || (!state.championEarned && state.firstAttemptStarted &&
-      isTunerTeamChallengeEligible(source, region))) {
-    actions.push({ id: 'REGIONAL', label: arkonFirstRegional && !state.firstAttemptStarted
-      ? 'START REGIONAL CHALLENGE' : 'CONTINUE REGIONAL CHALLENGE',
+  const storyAllowsRegional = get('gameMode') !== 'arkonStory' ||
+    Boolean(get('arkonStoryChapter02Done'));
+  // Derive availability from saved qualification, not the invitation timer.
+  // An invitation or a started attempt is also durable evidence of eligibility
+  // for older saves whose win counters may no longer agree. No save rewrite.
+  const qualified = arkonFirstRegional || state.offeredOnce ||
+    state.firstAttemptStarted || isTunerTeamChallengeEligible(source, region);
+  if (storyAllowsRegional && !state.championEarned && !state.perfectEarned &&
+      !state.perfectRewardClaimed && qualified) {
+    actions.push({ id: 'REGIONAL', label: state.firstAttemptStarted
+      ? 'CONTINUE REGIONAL CHALLENGE' : 'START REGIONAL CHALLENGE',
       badge: MEET_PROGRESSION_BADGES.REGIONAL });
   }
-  if (state.championEarned && !state.perfectEarned && !state.perfectRewardClaimed) {
+  if (storyAllowsRegional && state.championEarned && !state.perfectEarned && !state.perfectRewardClaimed) {
     actions.push({ id: 'PERFECT', label: 'ATTEMPT PERFECT STREAK',
       badge: MEET_PROGRESSION_BADGES.PERFECT });
   }

@@ -151,7 +151,7 @@ import {
 import { getCrewInviteDialogue } from '../data/crewDialogue.js?v=20261018-r588';
 import { createRegionalCrewBattleIntroduction } from '../data/crewBattleIntroductions.js?v=20261016-crew-battle-manga';
 import { getCrewBattleRegionRules, getCrewEventCarSetup } from '../data/crewBattleRules.js?v=20261020-r619';
-import { getMeetProgressionActions } from '../data/meetProgressionActions.js?v=20261023-r657';
+import { getMeetProgressionActions } from '../data/meetProgressionActions.js?v=20261229-r822';
 import { getRegionalChallengeReturnLines } from '../data/regionalChallengeReturnQuotes.js?v=20261016-r550';
 import { showStreetShowdownView } from '../ui/StreetShowdownView.js?v=20261022-r651';
 import { isStreetShowdownOfferRosterValid } from '../data/streetShowdownRoster.js?v=20261016-street-showdown-template';
@@ -1022,7 +1022,7 @@ export default class MeetScene extends Phaser.Scene {
       }
       button.on('pointerdown', () => {
         if (sceneCutsceneActive(this) || this.competitionPopup?.active ||
-            this.specialChallengeActive) return;
+            this.competitionLoading || this.specialChallengeActive) return;
         if (action.id === 'CREW') this.showCrewBattleIntroduction(regionId);
         else this.startMeetProgressionChallenge(regionId, action.id);
       });
@@ -1032,7 +1032,9 @@ export default class MeetScene extends Phaser.Scene {
   startMeetProgressionChallenge(regionId, mode) {
     const region = String(regionId || '').toUpperCase();
     if (this.isCrewTestDriveMode() || !this.hasCar ||
-        cars[this.registry.get('selectedCarId')]?.ginzaDemo || sceneCutsceneActive(this)) return false;
+        cars[this.registry.get('selectedCarId')]?.ginzaDemo || sceneCutsceneActive(this) ||
+        this.competitionLoading || this.competitionPopup?.active || this.specialChallengeActive ||
+        region !== String(getMeetLocation(this.selectedMeetLocation)?.district || '').toUpperCase()) return false;
     const actions = getMeetProgressionActions(this.registry, region, this.hasCar);
     if (!actions.some(action => action.id === mode)) return false;
     return this.beginTunerTeamChallenge(region, { perfect: mode === 'PERFECT' });
@@ -2171,7 +2173,8 @@ export default class MeetScene extends Phaser.Scene {
     if (state.retryNotBefore > Date.now()) return false;
 
     // "NOT YET" is a real refusal now. Only actual travel/arrival calls consume
-    // the hidden 5–10 visit cooldown; race-result scene reloads do not.
+    // the hidden 5–10 visit cooldown for optional reminders; the permanent
+    // Meet action bypasses it and does not require any additional races.
     if (!state.invited && state.reofferVisitsRemaining > 0) {
       if (!countReofferVisit) return false;
 
@@ -2205,8 +2208,7 @@ export default class MeetScene extends Phaser.Scene {
       if (!trigger) return false;
     }
 
-    this.showTunerTeamChallengePopup(regionId);
-    return true;
+    return this.showTunerTeamChallengePopup(regionId);
   }
 
   getPreparedRegionalChallengeRounds(regionId) {
@@ -2262,18 +2264,19 @@ export default class MeetScene extends Phaser.Scene {
       state.stage > 0 && state.stage < TUNER_TEAM_CHALLENGE_STAGES);
     const rounds = this.getPreparedRegionalChallengeRounds(key);
     if (rounds.length !== TUNER_TEAM_CHALLENGE_STAGES || rounds.some(r => !r?.carId)) return false;
-    const next = this.setTunerChallengeState(key, {
+    const playerCarId = continuingPerfect && state.playerCarId
+      ? state.playerCarId : (this.registry.get('selectedCarId') || '');
+    if (!cars[playerCarId]) return false;
+    this.setTunerChallengeState(key, {
       ...state, firstAttemptStarted: true, invited: true, offeredOnce: true,
       activeSession: true, paused: false, pausedAt: 0,
       reofferVisitsRemaining: 0, retryNotBefore: 0,
       stage: perfect && !continuingPerfect ? 0 : state.stage,
       perfectAttempt: perfect ? true : state.perfectAttempt,
       perfectEligible: perfect ? true : state.perfectEligible,
-      playerCarId: continuingPerfect && state.playerCarId
-        ? state.playerCarId : (this.registry.get('selectedCarId') || ''),
+      playerCarId,
       rounds,
     });
-    if (!cars[next.playerCarId]) return false;
     saveSessionState(this.registry);
     this.startTunerTeamChallengeRound(key);
     return true;
