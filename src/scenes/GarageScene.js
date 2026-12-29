@@ -158,6 +158,12 @@ import { showArkonStoryArchivePanel } from '../ui/ArkonStoryArchivePanel.js?v=20
 import { addArkonStoryObjectiveButton } from '../ui/ArkonStoryObjective.js?v=20261025-r686';
 import { getActiveMagazineIssue, getCarDrivetrain } from '../data/carMagazine.js?v=20261011-r479';
 
+// A disabled Phaser rectangle may not have an Input component yet.
+function disableGarageInput(object) {
+  if (object?.active && object.input) object.disableInteractive();
+  return object;
+}
+
 const PIXEL_FONT = '"Silkscreen", monospace';
 const BODY_FONT = '"Rajdhani", monospace';
 const HERO_CFG = WORKSHOP_PRESENTATION.heroCar;
@@ -2038,7 +2044,7 @@ export default class GarageScene extends Phaser.Scene {
     this.upgradeButtons.forEach(item => {
       if ((locked && !(item.name === 'EXHAUST / NOS' && this.canSelectedCollectorAccessNos())) ||
           !this.selectedCarId) {
-        item.box.disableInteractive()
+        disableGarageInput(item.box)
           .setFillStyle(0x111318, 1)
           .setStrokeStyle(1, 0x4e4149, 1);
         item.label.setColor('#756873');
@@ -2377,7 +2383,7 @@ export default class GarageScene extends Phaser.Scene {
           .setStrokeStyle(1, 0x315470, 1);
         label.setColor('#9edcf7');
       } else {
-        button.disableInteractive()
+        disableGarageInput(button)
           .setFillStyle(0x080e15, 0.84)
           .setStrokeStyle(1, 0x263641, 0.70);
         label.setColor('#465965');
@@ -3704,7 +3710,7 @@ export default class GarageScene extends Phaser.Scene {
       [item.glow, item.labelPad, item.text].forEach(obj => obj?.setVisible?.(show));
       if (!item.glow?.active) return;
       if (show && item.enabled) item.glow.setInteractive({ useHandCursor: true });
-      else item.glow.disableInteractive();
+      else disableGarageInput(item.glow);
     });
   }
 
@@ -4784,29 +4790,50 @@ export default class GarageScene extends Phaser.Scene {
       'secondaryHotspotObjects',
       'secondaryHelperObjects',
       'chassisModeObjects',
+      'chassisModalObjects',
+      'chassisPaintObjects',
     ];
 
     lists.forEach(key => {
       (this[key] || []).forEach(obj => {
-        try { obj?.destroy?.(); } catch (e) {}
+        try { if (obj?.active) obj.destroy(); } catch (e) {}
       });
       this[key] = [];
     });
 
+    if (this.chassisMode) {
+      this.pendingPaintColor = this.currentPaintColor;
+      this.pendingVisualMods = { ...(this.currentVisualMods || {}) };
+      try { this.rebuildSelectedVisualModPreview(); } catch (e) {}
+      try { setCarBodyPaint(this.selectedDisplay, this.currentPaintColor); } catch (e) {}
+    }
+    this.enginePartRows = {};
+    this.secondaryPartRows = {};
+    this.chassisPartRows = {};
+    this.chassisPaintPanelOpen = false;
+    this.refreshSecondaryNosSwitch = null;
     this.engineMode = false;
     this.secondaryMode = null;
     this.chassisMode = false;
     this.engineTransitioning = false;
     // If iOS interrupted a tuning transition, never strand the casual avatar
     // invisible when the mechanic pose was already destroyed.
-    this.setArkonWorkingAtCar(false);
+    try { this.setArkonWorkingAtCar(false); } catch (e) {}
+    try { this.setWorkshopHomeHotspotsVisible(true); } catch (e) {}
 
     try { this.updateGarageNavState(); } catch (e) {}
-    this.upgradeButtons?.forEach(item => {
-      try { item.box.setInteractive({ useHandCursor: true }); } catch (e) {}
-    });
+    try { this.refreshTuningCategoryAvailability(); } catch (e) {}
     this.thumbButtons?.forEach(item => {
-      try { item.box.setInteractive({ useHandCursor: true }); } catch (e) {}
+      const active = item.id === this.selectedCarId;
+      try {
+        item.box.setInteractive({ useHandCursor: true })
+          .setFillStyle(active ? 0x10263a : 0x0b1724, 1)
+          .setStrokeStyle(active ? 3 : 2, active ? 0x41dcff : 0x29465c, 1);
+        item.label.setColor(active ? '#ffffff' : '#b8cad7');
+      } catch (e) {}
+      item.display?.forEach(obj => {
+        try { obj?.setAlpha?.(1); } catch (e) {}
+      });
     });
     try { this.saveButton?.setInteractive({ useHandCursor: true }); } catch (e) {}
     try { this.meetButton?.setInteractive({ useHandCursor: true }); } catch (e) {}
@@ -4901,14 +4928,14 @@ export default class GarageScene extends Phaser.Scene {
       .setInteractive();
 
     let finished = false;
-    const clearVeil = () => {
+    const finish = () => {
       if (finished) return;
       finished = true;
-
-      const finish = () => {
-        try { veil.destroy(); } catch (e) {}
-        this.engineTransitioning = false;
-      };
+      try { if (veil?.active) veil.destroy(); } catch (e) {}
+      this.engineTransitioning = false;
+    };
+    const clearVeil = () => {
+      if (finished) return;
 
       if (!veil?.active) {
         finish();
@@ -4932,6 +4959,7 @@ export default class GarageScene extends Phaser.Scene {
       duration: 120,
       ease: 'Sine.easeInOut',
       onComplete: () => {
+        if (finished) return;
         try {
           activate();
         } catch (error) {
@@ -4943,7 +4971,7 @@ export default class GarageScene extends Phaser.Scene {
     });
 
     // Last-resort guard for interrupted tweens / iOS lifecycle edge cases.
-    this.time.delayedCall(900, clearVeil);
+    this.time.delayedCall(900, finish);
   }
 
   enterEngineMode() {
@@ -4963,17 +4991,17 @@ export default class GarageScene extends Phaser.Scene {
     this.setWorkshopHomeHotspotsVisible(false);
     this.updateGarageNavState();
 
-    this.upgradeButtons.forEach(item => item.box.disableInteractive());
+    this.upgradeButtons.forEach(item => disableGarageInput(item.box));
     this.thumbButtons.forEach(item => {
       const active = item.id === this.selectedCarId;
-      item.box.disableInteractive()
+      disableGarageInput(item.box)
         .setFillStyle(active ? 0x10263a : 0x080d12, 1)
         .setStrokeStyle(active ? 3 : 1, active ? 0x41dcff : 0x29343d, active ? 1 : 0.65);
       item.label.setColor(active ? '#ffffff' : '#56636b');
       item.display?.forEach(obj => obj?.setAlpha?.(active ? 1 : 0.22));
     });
-    this.saveButton?.disableInteractive();
-    this.meetButton?.disableInteractive();
+    disableGarageInput(this.saveButton);
+    disableGarageInput(this.meetButton);
 
     const car = cars[this.selectedCarId];
     const carStates = this.registry.get('carStates') || {};
@@ -5476,7 +5504,7 @@ export default class GarageScene extends Phaser.Scene {
         pending === current ? 'LV.' + current : 'LV.' + current + ' > ' + pending
       );
       row.level.setColor(pending > current ? '#55e4ff' : '#8db6cc');
-      row.detail.setText(this.isSelectedCarTuningLocked() && pending===0 && !['nosKit','nitrousShot'].includes(partId) ? 'CUSTOM '+parts[partId].name.toUpperCase() : spec.name.toUpperCase());
+      row.detail.setText(spec.name.toUpperCase());
       row.box.setStrokeStyle(
         pending > current ? 2 : 1,
         pending > current ? 0x43dfff : 0x315470,
@@ -5495,8 +5523,7 @@ export default class GarageScene extends Phaser.Scene {
     this.engineApplyButton?.removeAllListeners('pointerdown');
 
     if (cost <= 0) {
-      this.engineApplyButton?.disableInteractive()
-        .setFillStyle(0x102226, 1)
+      disableGarageInput(this.engineApplyButton)?.setFillStyle(0x102226, 1)
         .setStrokeStyle(2, 0x3e7f78, 0.7);
       this.engineApplyText?.setText('NO PARTS SELECTED').setColor('#758e94');
       return;
@@ -5818,7 +5845,7 @@ export default class GarageScene extends Phaser.Scene {
     const blocker = add(this.add.rectangle(780, 420, 1560, 840, 0x02050b, 0.76)
       .setDepth(depth)
       .setInteractive());
-    blocker.on('pointerdown',()=>this.closeSecondaryPartSelector());
+    blocker.on('pointerdown',()=>this.closeEnginePartSelector());
 
     add(this.add.rectangle(780, 420, 1320, 680, 0x08131f, 1)
       .setStrokeStyle(2, 0x43dfff, 1)
@@ -6054,17 +6081,17 @@ export default class GarageScene extends Phaser.Scene {
     this.chassisPaintPanelOpen = false;
     this.updateGarageNavState();
 
-    this.upgradeButtons.forEach(item => item.box.disableInteractive());
+    this.upgradeButtons.forEach(item => disableGarageInput(item.box));
     this.thumbButtons.forEach(item => {
       const active = item.id === this.selectedCarId;
-      item.box.disableInteractive()
+      disableGarageInput(item.box)
         .setFillStyle(active ? 0x10263a : 0x080d12, 1)
         .setStrokeStyle(active ? 3 : 1, active ? 0x41dcff : 0x29343d, active ? 1 : 0.65);
       item.label.setColor(active ? '#ffffff' : '#56636b');
       item.display?.forEach(obj => obj?.setAlpha?.(active ? 1 : 0.22));
     });
-    this.saveButton?.disableInteractive();
-    this.meetButton?.disableInteractive();
+    disableGarageInput(this.saveButton);
+    disableGarageInput(this.meetButton);
 
     const add = obj => {
       this.chassisModeObjects.push(obj);
@@ -6463,8 +6490,7 @@ export default class GarageScene extends Phaser.Scene {
     this.chassisPartsApplyButton?.removeAllListeners('pointerdown');
 
     if (chassisCost <= 0) {
-      this.chassisPartsApplyButton?.disableInteractive()
-        .setFillStyle(0x102226, 1)
+      disableGarageInput(this.chassisPartsApplyButton)?.setFillStyle(0x102226, 1)
         .setStrokeStyle(2, 0x3e7f78, 0.7);
       this.chassisPartsApplyText?.setText('NO CHASSIS PARTS SELECTED').setColor('#758e94');
     } else {
@@ -6586,17 +6612,17 @@ export default class GarageScene extends Phaser.Scene {
       : getExhaustNosTuning(state);
     this.pendingSecondaryTuning = { ...this.currentSecondaryTuning };
 
-    this.upgradeButtons.forEach(item => item.box.disableInteractive());
+    this.upgradeButtons.forEach(item => disableGarageInput(item.box));
     this.thumbButtons.forEach(item => {
       const active = item.id === this.selectedCarId;
-      item.box.disableInteractive()
+      disableGarageInput(item.box)
         .setFillStyle(active ? 0x10263a : 0x080d12, 1)
         .setStrokeStyle(active ? 3 : 1, active ? 0x41dcff : 0x29343d, active ? 1 : 0.65);
       item.label.setColor(active ? '#ffffff' : '#56636b');
       item.display?.forEach(obj => obj?.setAlpha?.(active ? 1 : 0.22));
     });
-    this.saveButton?.disableInteractive();
-    this.meetButton?.disableInteractive();
+    disableGarageInput(this.saveButton);
+    disableGarageInput(this.meetButton);
 
     const add = obj => {
       this.secondaryModeObjects.push(obj);
@@ -7154,7 +7180,7 @@ export default class GarageScene extends Phaser.Scene {
     const factoryNos = !isDrivetrain && getNosEquipment(car, state).factory;
     Object.entries(this.secondaryPartRows || {}).forEach(([partId, row]) => {
       if (this.isSelectedCarTuningLocked() && !['nosKit', 'nitrousShot'].includes(partId)) {
-        row.box.disableInteractive();
+        disableGarageInput(row.box);
         row.box.setFillStyle(0x111318, 1);
         row.label.setColor('#756873');
       }
@@ -7172,7 +7198,7 @@ export default class GarageScene extends Phaser.Scene {
       );
       if (factoryNos && ['nosKit','nitrousShot'].includes(partId)) {
         const equipment = getNosEquipment(car, state);
-        row.box.disableInteractive().setFillStyle(0x12352e, 1);
+        disableGarageInput(row.box).setFillStyle(0x12352e, 1);
         row.level.setText('OEM');
         row.detail.setText(partId === 'nosKit'
           ? equipment.equippedShots + ' SHOTS // INCLUDED'
@@ -7208,8 +7234,7 @@ export default class GarageScene extends Phaser.Scene {
     this.secondaryApplyButton?.removeAllListeners('pointerdown');
 
     if (cost <= 0) {
-      this.secondaryApplyButton?.disableInteractive()
-        .setFillStyle(0x102226, 1)
+      disableGarageInput(this.secondaryApplyButton)?.setFillStyle(0x102226, 1)
         .setStrokeStyle(2, 0x3e7f78, 0.7);
       this.secondaryApplyText?.setText('NO PARTS SELECTED').setColor('#758e94');
       return;
