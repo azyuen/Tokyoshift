@@ -20,7 +20,7 @@ import {
   applyDifficultyToRivalAi,
   normalisePlayerDifficulty,
 } from '../data/playerDifficulty.js?v=20261007-r399';
-import RaceHUD from '../ui/RaceHUD.js?v=20261010-r458';
+import RaceHUD from '../ui/RaceHUD.js?v=20261231-r826';
 import DebugHUD from '../ui/DebugHUD.js';
 import TokyoExpresswayBackground from '../environment/TokyoExpresswayBackground.js?v=20261010-r461';
 import { getOshiageElitePrize, OSHIAGE_ELITE_VENUES } from '../data/oshiageElite.js?v=20261015-r522';
@@ -28,7 +28,7 @@ import { prepareNextOshiageShowdownHeat } from '../data/oshiageShowdown.js?v=202
 import {
   STREET_GREEN_SECONDS,
   getStreetSignalFrame,
-} from '../data/streetSignalTiming.js?v=20261010-r460';
+} from '../data/streetSignalTiming.js?v=20261231-r826';
 import { getWorldPhase } from '../environment/WorldClock.js?v=20260929-r286';
 import { cars, carOrder } from '../data/cars.js?v=20261027-r694';
 import { createAndRegisterOwnedCarInstance, ownsCarModel } from '../data/carOwnership.js?v=20261011-r479';

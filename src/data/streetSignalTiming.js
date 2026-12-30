@@ -28,12 +28,15 @@ export function getStreetSignalFrame(started, elapsedSeconds, hasGreen) {
   }
 
   if (elapsed < STREET_GREEN_SECONDS) {
-    const remaining = STREET_COUNTDOWN_SECONDS -
-      Math.floor(elapsed - PEDESTRIAN_WARNING_SECONDS);
-    const flashCycle = (elapsed - PEDESTRIAN_WARNING_SECONDS) % 0.8;
+    const countdownElapsed = elapsed - PEDESTRIAN_WARNING_SECONDS;
+    const step = Math.floor(countdownElapsed);
+    const remaining = STREET_COUNTDOWN_SECONDS - step;
+    // Start a fresh red pedestrian pulse at each displayed digit. Both the
+    // number and light use the same whole-second step of the physics clock.
+    const flashCycle = countdownElapsed - step;
     return {
       vehicle: 'red',
-      pedestrian: flashCycle < 0.53 ? 'red' : 'off',
+      pedestrian: flashCycle < 0.7 ? 'red' : 'off',
       countdown: remaining,
     };
   }

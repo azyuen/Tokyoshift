@@ -30,6 +30,8 @@ export default class RaceHUD {
       .setDepth(39)
       .setScrollFactor(0);
 
+    // The auxiliary face is static; only the needles and telemetry redraw.
+    this.auxFace = scene.add.graphics().setDepth(39.5).setScrollFactor(0);
     this.g = scene.add.graphics().setDepth(40).setScrollFactor(0);
 
     this.status = scene.add.text(this.x, this.statusY, '', {
@@ -49,12 +51,8 @@ export default class RaceHUD {
       fontFamily: '"Rajdhani", monospace', fontSize: '16px', color: '#dff6ff', fontStyle: '700'
     }).setOrigin(0.5).setDepth(43).setScrollFactor(0);
 
-    const auxLabelPoint = this.sourcePoint(1048, 383);
-    this.auxLabel = scene.add.text(auxLabelPoint.x, auxLabelPoint.y, this.hasTurbo ? 'BOOST' : 'THR', {
-      fontFamily: '"Silkscreen", monospace',
-      fontSize: '7px',
-      color: '#95afbd',
-    }).setOrigin(0.5).setDepth(43).setScrollFactor(0);
+    this.auxLabels = [];
+    this.drawAuxFace();
 
     this.layoutText();
   }
@@ -63,6 +61,59 @@ export default class RaceHUD {
     const left = this.cluster.x - (this.sourceW * this.scale) / 2;
     const top = this.cluster.y - this.sourceH * this.scale;
     return { x: left + px * this.scale, y: top + py * this.scale };
+  }
+
+  drawAuxFace() {
+    const face = this.auxFace;
+    const scale = this.scale;
+    if (this.hasTurbo) {
+      // The source cluster already has BOOST printed on it. Hide that word
+      // only, retaining its original numbered pressure scale and units.
+      const label = this.sourcePoint(1019, 268);
+      face.fillStyle(0x15191e, 1).fillRect(label.x, label.y, 60 * scale, 17 * scale);
+      return;
+    }
+
+    // Replace the complete pressure scale on naturally aspirated builds,
+    // including its numbers, units and red zone, while retaining the bezel.
+    // The source dial has a flattened bottom edge; follow it rather than
+    // drawing a smaller translucent circle over the old pressure markings.
+    face.fillStyle(0x15191e, 1).beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const a = i * Math.PI * 2 / 64;
+      const p = this.sourcePoint(1048 + 101 * Math.cos(a),
+        Math.min(401, 309 + 100 * Math.sin(a)));
+      if (i === 0) face.moveTo(p.x, p.y);
+      else face.lineTo(p.x, p.y);
+    }
+    face.closePath().fillPath();
+
+    const aux = this.sourcePoint(1048, 313);
+    for (let i = 0; i <= 20; i++) {
+      const major = i % 5 === 0;
+      const a = Phaser.Math.DegToRad(145 + 250 * i / 20);
+      const inner = (major ? 82 : 88) * scale;
+      const outer = 94 * scale;
+      face.lineStyle((major ? 3 : 1.5) * scale, 0xe4e9ee, 0.95).beginPath()
+        .moveTo(aux.x + Math.cos(a) * inner, aux.y + Math.sin(a) * inner)
+        .lineTo(aux.x + Math.cos(a) * outer, aux.y + Math.sin(a) * outer)
+        .strokePath();
+    }
+
+    const addLabel = (px, py, value, size) => {
+      const p = this.sourcePoint(px, py);
+      this.auxLabels.push(this.scene.add.text(p.x, p.y, value, {
+        fontFamily: '"Rajdhani", monospace',
+        fontSize: `${size * scale}px`,
+        fontStyle: '700',
+        color: '#e4e9ee',
+      }).setOrigin(0.5).setDepth(43).setScrollFactor(0));
+    };
+    for (const value of [0, 50, 100]) {
+      const a = Phaser.Math.DegToRad(145 + 250 * value / 100);
+      addLabel(1048 + Math.cos(a) * 64, 313 + Math.sin(a) * 64, String(value), 18);
+    }
+    addLabel(1048, 380, 'THR %', 16);
   }
 
   layoutText() {
@@ -99,9 +150,7 @@ export default class RaceHUD {
     if (this.hasTurbo) {
       this.drawNeedle(aux, (t.boostBar + 1.0) / 3.0, 75 * this.scale, 151, 393, 0xf7f7f2, 3);
     } else {
-      g.fillStyle(0x071019, 0.84).fillCircle(aux.x, aux.y, 79 * this.scale);
-      g.lineStyle(2, 0x415c6b, 0.78).strokeCircle(aux.x, aux.y, 70 * this.scale);
-      this.drawNeedle(aux, t.throttle, 62 * this.scale, 151, 393, 0x7fe5ff, 3);
+      this.drawNeedle(aux, Number(t.throttle) || 0, 75 * this.scale, 145, 395, 0xf7f7f2, 3);
     }
 
     if (this.hasNitrous) {
@@ -149,12 +198,13 @@ export default class RaceHUD {
   destroy() {
     [
       this.cluster,
+      this.auxFace,
       this.g,
       this.status,
       this.gearBack,
       this.gearText,
       this.speedText,
-      this.auxLabel,
+      ...this.auxLabels,
     ].forEach(obj => {
       try { obj?.destroy?.(); } catch (e) {}
     });
