@@ -40,6 +40,8 @@ export default class TouchControls {
   constructor(scene, options = {}) {
     this.scene = scene;
     this.settings = getControlSettings();
+    this.kidsMode = options.kidsMode === true;
+    this.autoShiftUntil = 0;
     this.nosEnabled = options.nosEnabled !== false;
     const dynoHasNos =
       scene.sys?.settings?.key === 'DynoScene' &&
@@ -56,6 +58,7 @@ export default class TouchControls {
     this.pendingGearRequest = null;
     this.enabled = true;
 
+    this.nosPointer = null;
     this.clutchPointer = null;
     this.throttlePointer = null;
     this.shifterPointer = null;
@@ -89,6 +92,14 @@ export default class TouchControls {
       throttle: { ...(layout.throttle || {}) },
     };
 
+    if (this.kidsMode) {
+      // Fixed child-sized zones, independent of the adult's saved control layout.
+      this.placements = {
+        clutch: {}, nos: { dx: -203, dy: 0, scale: 1.8 },
+        shifter: { dx: -60, scale: 0.92 },
+        throttle: { dx: -15, dy: 0, scale: 1.35 },
+      };
+    }
     scene.input.addPointer(5);
 
     // Developer utility keys stay fixed. Driving keys are user-remappable.
@@ -168,7 +179,7 @@ export default class TouchControls {
       BASE_SPRITES.clutch.x + Number(this.placements.clutch.dx || 0),
       clutchY,
       'clutchPedal'
-    ).setScale(this.clutchScale).setDepth(51).setScrollFactor(0);
+    ).setScale(this.clutchScale).setDepth(51).setScrollFactor(0).setVisible(!this.kidsMode);
 
     this.nosSprite = scene.add.image(
       BASE_SPRITES.nos.x + Number(this.placements.nos.dx || 0),
@@ -202,7 +213,9 @@ export default class TouchControls {
 
     this.onPointerDown = pointer => {
       if (!this.enabled) return;
-      if (!this.clutchPointer && this.layout.clutch.contains(pointer.x, pointer.y)) {
+      if (this.kidsMode && !this.nosPointer && this.layout.nos.contains(pointer.x, pointer.y)) {
+        this.nosPointer = pointer;
+      } else if (!this.kidsMode && !this.clutchPointer && this.layout.clutch.contains(pointer.x, pointer.y)) {
         this.clutchPointer = pointer;
         this.clutchStartY = pointer.y;
         this.clutchLatchedMax = false;
@@ -210,7 +223,7 @@ export default class TouchControls {
         this.throttlePointer = pointer;
         this.throttleStartY = pointer.y;
         this.throttleLatchedMax = false;
-      } else if (!this.shifterPointer && this.layout.shifter.contains(pointer.x, pointer.y)) {
+      } else if (!this.kidsMode && !this.shifterPointer && this.layout.shifter.contains(pointer.x, pointer.y)) {
         this.shifterPointer = pointer;
         this.shifterStartY = pointer.y;
         this.shifterSwipeDirection = 'neutral';
@@ -232,6 +245,7 @@ export default class TouchControls {
     };
 
     this.onPointerUp = pointer => {
+      if (pointer === this.nosPointer) this.nosPointer = null;
       if (pointer === this.clutchPointer) {
         this.clutchPointer = null;
         this.clutchLatchedMax = false;
@@ -250,6 +264,13 @@ export default class TouchControls {
     scene.input.on('pointerdown', this.onPointerDown);
     scene.input.on('pointermove', this.onPointerMove);
     scene.input.on('pointerup', this.onPointerUp);
+    scene.input.on('pointerupoutside', this.onPointerUp);
+    this.onBlur = () => {
+      this.keyboardDown.clear();
+      this.clutchPointer = this.throttlePointer = this.shifterPointer = this.nosPointer = null;
+      this.pendingGearRequest = null;
+    };
+    scene.game?.events?.on('blur', this.onBlur);
   }
 
   pointerIn(rect) {
@@ -305,7 +326,7 @@ export default class TouchControls {
 
     const gamepad = this.getActiveGamepad();
     const controller = this.settings.controller || {};
-    this.updateControllerRequests(gamepad);
+    if (!this.kidsMode) this.updateControllerRequests(gamepad);
     const controllerThrottle = this.readControllerBinding(gamepad, controller.throttle);
     const controllerClutch = this.readControllerBinding(gamepad, controller.clutch);
     const controllerNos = this.nosEnabled && this.readControllerBinding(gamepad, controller.nos) >= 0.55;
@@ -320,7 +341,7 @@ export default class TouchControls {
       const travel = this.throttleStartY - this.throttlePointer.y;
       // Throttle must remain analog in both directions, including after full press.
       // Do not latch at 100%: moving the finger back down reduces power.
-      touchThrottle = Phaser.Math.Clamp(travel / (this.pedalSwipePx * scale), 0, 1);
+      touchThrottle = this.kidsMode ? 1 : Phaser.Math.Clamp(travel / (this.pedalSwipePx * scale), 0, 1);
     }
     this.throttle = Math.max(keyboardThrottle ? 1 : 0, touchThrottle, controllerThrottle);
 
@@ -337,10 +358,11 @@ export default class TouchControls {
       touchClutch = Phaser.Math.Clamp(travel / (this.pedalSwipePx * scale), 0, 1);
     }
     this.clutch = Math.max(keyboardClutch ? 1 : 0, touchClutch, controllerClutch);
+    if (this.nosPointer && !this.nosPointer.isDown) this.nosPointer = null;
     this.nos = this.nosEnabled && (
       keyboardNos ||
       controllerNos ||
-      Boolean(this.pointerIn(this.layout.nos))
+      Boolean(this.kidsMode ? this.nosPointer : this.pointerIn(this.layout.nos))
     );
 
     if (this.shifterPointer && !this.shifterPointer.isDown) {
@@ -349,7 +371,11 @@ export default class TouchControls {
       this.shifterSwipeConsumed = false;
     }
 
-    this.drawDynamic(this.shifterSwipeDirection || 'neutral');
+    if (this.kidsMode) {
+      this.clutch = 0;
+      this.pendingGearRequest = null;
+      this.drawDynamic(this.scene.time.now < this.autoShiftUntil ? 'up' : 'neutral');
+    } else this.drawDynamic(this.shifterSwipeDirection || 'neutral');
     return this.snapshot();
   }
 
@@ -379,6 +405,7 @@ export default class TouchControls {
       h: 175 * throttleScale,
     };
 
+    if (!this.kidsMode) {
     g.fillStyle(0x48c9e8, 0.92)
       .fillRoundedRect(clutchBar.x, clutchBar.y + clutchBar.h * (1 - this.clutch), clutchBar.w, clutchBar.h * this.clutch, 3);
     g.fillStyle(0xe0b24e, 0.94)
@@ -387,6 +414,10 @@ export default class TouchControls {
     g.lineStyle(2, 0x476272, 0.10).strokeRoundedRect(this.layout.clutch.x, this.layout.clutch.y, this.layout.clutch.width, this.layout.clutch.height, 18);
     g.lineStyle(2, 0x476272, 0.10).strokeRoundedRect(this.layout.throttle.x, this.layout.throttle.y, this.layout.throttle.width, this.layout.throttle.height, 18);
     g.lineStyle(2, 0x476272, 0.12).strokeRoundedRect(this.layout.shifter.x, this.layout.shifter.y, this.layout.shifter.width, this.layout.shifter.height, 18);
+
+    } else {
+      this.throttleSprite.setScale(this.throttleScale * (this.throttle > 0 ? 0.97 : 1));
+    }
 
     if (shiftState === 'down') {
       this.shifterSprite.setTexture('shifterDown').setPosition(this.shifterX, this.shifterDownY).setScale(this.shifterScale);
@@ -402,6 +433,21 @@ export default class TouchControls {
       this.nosSprite.setTint(this.nos ? 0xffffff : 0xe9eef1);
       this.nosSprite.setAlpha(this.nosEnabled ? 1 : 0.42);
     }
+  }
+
+  animateAutoShift() {
+    if (this.kidsMode) this.autoShiftUntil = this.scene.time.now + 220;
+  }
+
+  hide() {
+    this.enabled = false;
+    this.throttle = this.clutch = 0;
+    this.nos = false;
+    this.keyboardDown.clear();
+    this.throttlePointer = this.clutchPointer = this.shifterPointer = this.nosPointer = null;
+    this.pendingGearRequest = null;
+    [this.graphics, this.clutchSprite, this.nosSprite,
+      this.shifterSprite, this.throttleSprite].forEach(obj => obj?.setVisible(false));
   }
 
   consumeGearRequest() {
@@ -420,6 +466,8 @@ export default class TouchControls {
     try { this.scene.input.off('pointerdown', this.onPointerDown); } catch (e) {}
     try { this.scene.input.off('pointermove', this.onPointerMove); } catch (e) {}
     try { this.scene.input.off('pointerup', this.onPointerUp); } catch (e) {}
+    try { this.scene.input.off('pointerupoutside', this.onPointerUp); } catch (e) {}
+    this.scene.game?.events?.off('blur', this.onBlur);
     [this.graphics, this.clutchSprite, this.nosSprite, this.shifterSprite, this.throttleSprite].forEach(obj => {
       try { obj?.destroy?.(); } catch (e) {}
     });
