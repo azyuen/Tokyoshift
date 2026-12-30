@@ -6,6 +6,7 @@ import { engines } from '../src/data/engines.js';
 import * as engine from '../src/data/tuning.js';
 import * as secondary from '../src/data/secondaryTuning.js';
 import { getPowerTorqueDisplay } from '../src/data/carRatings.js';
+import { canInstallTuningLevel, getTuningRequirementLabel, applyWorkshopServiceCost } from '../src/data/workshopProgression.js';
 import { getNosEquipment } from '../src/data/nosEquipment.js';
 
 const source = readFileSync(new URL('../src/scenes/GarageScene.js', import.meta.url), 'utf8');
@@ -16,11 +17,15 @@ const method = name => {
   return source.slice(start, end);
 };
 const helper = source.match(/function disableGarageInput\(object\) \{[\s\S]*?\n\}/)?.[0] || '';
-const bindings = {cars, engines, ...engine, ...secondary, getPowerTorqueDisplay, getNosEquipment};
+const bindings = {cars, engines, ...engine, ...secondary, getPowerTorqueDisplay, getNosEquipment,
+  Phaser:{Math:{Clamp:(n,min,max)=>Math.min(max,Math.max(min,n))}}, PIXEL_FONT:'pixel', BODY_FONT:'body',
+  saveSessionState:registry=>registry.saved++, isArkonStoryWorkshop:()=>false};
 const Scene = new Function(...Object.keys(bindings), helper + '\nreturn class {\n' + [
   'refreshEngineMode', 'getPendingEngineCost', 'refreshChassisMode', 'getPendingChassisCost',
   'refreshSecondaryTuningMode', 'getPendingSecondaryCost', 'recoverTuningTransition',
-  'runTuningTransition',
+  'runTuningTransition', 'openEnginePartSelector', 'closeEnginePartSelector', 'resolveEnginePartSpriteKey',
+  'openChassisPartSelector', 'closeChassisPartSelector', 'openSecondaryPartSelector', 'closeSecondaryPartSelector',
+  'applyPendingEngineUpgrades',
 ].map(method).join('\n') + '\n}')(...Object.values(bindings));
 
 class Control {
@@ -32,6 +37,7 @@ class Control {
   setFillStyle() { return this; }
   setStrokeStyle() { return this; }
   setColor() { return this; }
+  setOrigin() { return this; }
   setDepth() { return this; }
   setAlpha(alpha) { this.alpha=alpha; return this; }
   setText(text) { this.text=text; return this; }
@@ -124,4 +130,94 @@ test('recovery restores workshop hotspots, thumbnail visibility and eligibility'
   assert.equal(visible,true);
   assert.equal(display.alpha,1);
   assert.equal(categories,1);
+});
+
+// Exercise the actual popup builders and their registered pointer handlers, not
+// just the cart refresh. At Canal Yard the final engine level is unavailable.
+function popupFixture(workshop='shinonomeCanalYard', wins=206) {
+  const scene=fixture();
+  const values={cash:241175,carStates:scene.registry.get('carStates'),wins};
+  scene.registry={get:k=>values[k],set:(k,v)=>{values[k]=v;},saved:0};
+  scene.getWorkshopAdjustedCost=cost=>applyWorkshopServiceCost(cost,workshop);
+  scene.canInstallCurrentUpgrade=(category,part,level)=>canInstallTuningLevel(category,part,level,workshop,wins);
+  scene.getCurrentUpgradeRequirement=(category,part,level)=>getTuningRequirementLabel(category,part,level,workshop,wins);
+  scene.engineModalObjects=[]; scene.chassisModalObjects=[]; scene.secondaryModalObjects=[];
+  const make=(x,y,text)=>Object.assign(new Control(),{x,y,text});
+  scene.add={rectangle:(x,y)=>make(x,y),text:(x,y,text)=>make(x,y,text)};
+  scene.addModificationModalVisual=()=>{};
+  scene.addUpgradeRowSprite=()=>{};
+  scene.addPartUninstallButton=()=>{};
+  scene.showWorkshopToast=text=>{scene.toast=text;};
+  scene.canSelectedCollectorInstallNos=()=>false;
+  scene.canSelectedCollectorAccessNos=()=>false;
+  scene.getSelectedNosEquipment=()=>({factory:false});
+  return scene;
+}
+const textAt=(objects,value)=>objects.find(o=>o.text===value);
+const tapAt=(objects,x,y)=>{
+  const control=objects.find(o=>o.x===x&&o.y===y&&o.handlers.pointerdown);
+  assert.ok(control,'missing active control at '+x+','+y);
+  control.handlers.pointerdown();
+};
+test('Canal Yard VR-4 selector renders locked LV3 and both buttons, then installs LV1',()=>{
+  const scene=popupFixture();
+  scene.openEnginePartSelector('engine');
+  const objects=scene.engineModalObjects;
+  assert.ok(textAt(objects,'LV.3  STROKER / BIG-BORE'));
+  assert.ok(textAt(objects,'NEEDS WAREHOUSE HQ'));
+  assert.ok(textAt(objects,'CANCEL'));
+  assert.ok(textAt(objects,'KEEP CURRENT'));
+  assert.ok(!objects.some(o=>o.x===1040&&o.y===590&&o.handlers.pointerdown));
+  tapAt(objects,1040,350);
+  assert.ok(textAt(scene.engineModalObjects,'ADD TO LIST'));
+  tapAt(scene.engineModalObjects,1320,124);
+  assert.equal(scene.engineModalObjects.length,0);
+  assert.equal(scene.pendingEngineTuning.engine,1);
+  assert.equal(scene.engineApplyText.text,'INSTALL // ¥ 34,500');
+  scene.engineApplyButton.handlers.pointerdown();
+  assert.equal(scene.registry.get('cash'),206675);
+  assert.equal(scene.registry.get('carStates').galant.tuning.engine,1);
+  assert.equal(scene.registry.get('carStates').galant.acquiredVia,'pinkSlipRecovery');
+  assert.equal(scene.registry.saved,1);
+  assert.equal(scene.engineApplyText.text,'NO PARTS SELECTED');
+  scene.openEnginePartSelector('engine');
+  tapAt(scene.engineModalObjects,1160,124);
+  assert.equal(scene.engineModalObjects.length,0);
+});
+test('all normal engine, chassis, drivetrain and exhaust selectors complete at each workshop tier',()=>{
+  for (const workshop of ['shinonomeWorkshop','shinonomeCanalYard','shinonomeWarehouseStrip']) {
+    const scene=popupFixture(workshop,0);
+    for (const [parts,open,objects] of [
+      [engine.ENGINE_TUNING_PARTS,'openEnginePartSelector','engineModalObjects'],
+      [secondary.CHASSIS_TUNING_PARTS,'openChassisPartSelector','chassisModalObjects'],
+      [secondary.DRIVETRAIN_TUNING_PARTS,'openSecondaryPartSelector','secondaryModalObjects'],
+      [secondary.EXHAUST_NOS_TUNING_PARTS,'openSecondaryPartSelector','secondaryModalObjects'],
+    ]) {
+      if(parts===secondary.EXHAUST_NOS_TUNING_PARTS){
+        scene.secondaryMode='exhaustNos';
+        scene.currentSecondaryTuning=secondary.getExhaustNosTuning();
+        scene.pendingSecondaryTuning=secondary.getExhaustNosTuning();
+      }
+      for(const part of Object.values(parts)){
+        scene[open](part.id);
+        const group=scene[objects];
+        assert.ok(textAt(group,'CANCEL'),workshop+' '+part.id);
+        assert.ok(textAt(group,'KEEP CURRENT'),workshop+' '+part.id);
+        for(const level of part.levels) assert.ok(textAt(group,'LV.'+level.level+'  '+level.name.toUpperCase()));
+        tapAt(group,1160,124);
+        assert.equal(scene[objects].length,0);
+      }
+    }
+  }
+});
+test('collector NOS exception applies only to NOS rows, not regular engine upgrades',()=>{
+  const scene=popupFixture('shinonomeWorkshop',0);
+  scene.secondaryMode='exhaustNos';
+  scene.currentSecondaryTuning=secondary.getExhaustNosTuning();
+  scene.pendingSecondaryTuning=secondary.getExhaustNosTuning();
+  scene.isSelectedCarTuningLocked=()=>true;
+  scene.canSelectedCollectorInstallNos=()=>true;
+  scene.canSelectedCollectorAccessNos=()=>true;
+  scene.openSecondaryPartSelector('nosKit');
+  assert.ok(scene.secondaryModalObjects.some(o=>o.x===1040&&o.y===350&&o.handlers.pointerdown));
 });

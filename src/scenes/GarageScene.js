@@ -5607,16 +5607,16 @@ export default class GarageScene extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(depth + 3));
     }
 
-    add(this.add.text(frameX, frameY + 142, title, {
+    add(this.add.text(frameX, frameY + 116, title, {
       fontFamily: PIXEL_FONT,
-      fontSize: '11px',
+      fontSize: '10px',
       color: '#ffffff',
       align: 'center',
       wordWrap: { width: frameW - 44, useAdvancedWrap: true },
     }).setOrigin(0.5, 0).setDepth(depth + 3));
 
     if (subtitle) {
-      add(this.add.text(frameX, frameY + 192, subtitle, {
+      add(this.add.text(frameX, frameY + 196, subtitle, {
         fontFamily: BODY_FONT,
         fontSize: '10px',
         color: '#8da9ba',
@@ -5879,7 +5879,7 @@ export default class GarageScene extends Phaser.Scene {
       const availableHere =
         spec.level <= installed ||
         this.canInstallCurrentUpgrade('engine', partId, spec.level);
-      const selectable = spec.level >= installed && (availableHere || collectorNos);
+      const selectable = spec.level >= installed && availableHere;
       const pathCost = this.getWorkshopAdjustedCost(
         getUpgradePathCost(partId, installed, spec.level)
       );
@@ -5921,9 +5921,9 @@ export default class GarageScene extends Phaser.Scene {
       }).setOrigin(0, 0.5).setDepth(depth + 3));
 
       let price = 'INSTALLED';
-      if (spec.level > installed && (availableHere || collectorNos)) {
+      if (spec.level > installed && availableHere) {
         price = '¥ ' + pathCost.toLocaleString('en-US');
-      } else if (spec.level > installed && !availableHere && !collectorNos) {
+      } else if (spec.level > installed && !availableHere) {
         price = 'NEEDS ' + this.getCurrentUpgradeRequirement('engine', partId, spec.level);
       }
       if (spec.level < installed) price = 'INCLUDED';
@@ -7322,7 +7322,7 @@ export default class GarageScene extends Phaser.Scene {
       const y = 230 + index * 120;
       const selected = draftLevel === spec.level;
       const availableHere =
-        spec.level <= installed ||
+        spec.level <= installed || collectorNos ||
         this.canInstallCurrentUpgrade(category, partId, spec.level);
       const selectable = spec.level >= installed && availableHere;
       const pathCost = this.getWorkshopAdjustedCost(
