@@ -92,7 +92,7 @@ import {
   getTunerTeamChallengeState,
   buildTunerTeamChallengeRounds,
   getRegionalChallengeRaceSpec,
-} from '../data/tunerChallenges.js?v=20261029-r715';
+} from '../data/tunerChallenges.js?v=20261231-r827';
 import { materialiseRegionalChallengeRounds } from '../data/regionalChallengeBuilds.js?v=20261011-r484';
 import { createCharacterProfile } from '../characters/CharacterProfileRenderer.js?v=20261013-r493';
 import { createRaceCoachHud, createRaceDialogueHud } from '../ui/RaceCoachHud.js?v=20261023-r667';
@@ -1249,6 +1249,25 @@ export default class RaceScene extends Phaser.Scene {
       this.registry.set('competitionState', null);
       saveSessionState(this.registry);
       this.scene.start('MeetScene');
+      return;
+    }
+
+    if (this.raceMode === 'TUNER_TEAM') {
+      // A forfeit breaks a streak, but never erases normal regional wins.
+      const regionId = String(this.raceDistrict || this.registry.get('raceDistrict') ||
+        this.registry.get('district') || '').toUpperCase();
+      const state = getTunerTeamChallengeState(this.registry, regionId);
+      this.registry.set('tunerTeamChallenges', {
+        ...(this.registry.get('tunerTeamChallenges') || {}),
+        [regionId]: {
+          ...state, activeSession: false, invited: true,
+          stage: state.championEarned ? 0 : state.firstClearStage,
+          firstClearStage: state.firstClearStage,
+          perfectAttempt: false, perfectEligible: Boolean(state.championEarned),
+        },
+      });
+      saveSessionState(this.registry);
+      this.scene.start(this.registry.get('raceReturnScene') || 'MeetScene');
       return;
     }
 
@@ -3851,7 +3870,9 @@ export default class RaceScene extends Phaser.Scene {
       if (!playerWon) {
         resultRowLabel = 'STATUS';
         resultRowText =
-          'CHALLENGE PAUSED // RACE AT MEETS FOR A CHANCE TO CONTINUE';
+          settlement.teamChallengePerfectAttempt
+            ? 'PERFECT STREAK RESET // RETURN TO MEET TO RETRY'
+            : settlement.progress + ' / 7 DEFEATED // CONTINUE AT THE MEET';
       } else if (teamStreakActive) {
         resultRowLabel = 'ON STREAK';
         resultRowText = Number(settlement.stageNumber || 1) + ' OF 7';
@@ -4507,10 +4528,7 @@ export default class RaceScene extends Phaser.Scene {
       rounds: Array.isArray(state.rounds)
         ? state.rounds.slice(0, TUNER_TEAM_CHALLENGE_STAGES)
         : [],
-      perfectMode: Boolean(
-        state.perfectAttempt ||
-        (state.championEarned && !state.perfectEarned)
-      ),
+      perfectMode: Boolean(state.championEarned && !state.perfectEarned),
     };
   }
 
@@ -4599,10 +4617,7 @@ export default class RaceScene extends Phaser.Scene {
   pauseRegionalChallenge() {
     const { regionId, state } = this.getRegionalChallengeTableauState();
     const store = { ...(this.registry.get('tunerTeamChallenges') || {}) };
-    const perfectSweep = Boolean(
-      state.perfectAttempt ||
-      (state.championEarned && !state.perfectEarned)
-    );
+    const perfectSweep = Boolean(state.championEarned && !state.perfectEarned);
 
     store[regionId] = {
       ...(store[regionId] || {}),
@@ -4611,7 +4626,8 @@ export default class RaceScene extends Phaser.Scene {
       activeSession: false,
       paused: true,
       pausedAt: Date.now(),
-      stage: perfectSweep ? 0 : state.stage,
+      stage: perfectSweep ? 0 : state.firstClearStage,
+      firstClearStage: state.firstClearStage,
       perfectAttempt: false,
       perfectEligible: perfectSweep ? true : false,
       retryNotBefore: 0,
@@ -4629,10 +4645,7 @@ export default class RaceScene extends Phaser.Scene {
     if (this.regionalChallengePauseWarning?.active) return;
 
     const { state } = this.getRegionalChallengeTableauState();
-    const perfectSweep = Boolean(
-      state.perfectAttempt ||
-      (state.championEarned && !state.perfectEarned)
-    );
+    const perfectSweep = Boolean(state.championEarned && !state.perfectEarned);
     const depth = 500;
     const objects = [];
     const add = obj => {
@@ -5487,10 +5500,7 @@ export default class RaceScene extends Phaser.Scene {
       const stageNumber = stageIndex + 1;
 
       if (!playerWon) {
-        const perfectAttempt = Boolean(
-          current.perfectAttempt ||
-          (current.championEarned && !current.perfectEarned)
-        );
+        const perfectAttempt = Boolean(current.championEarned && !current.perfectEarned);
 
         store[regionId] = {
           ...current,
@@ -5498,7 +5508,8 @@ export default class RaceScene extends Phaser.Scene {
           activeSession: false,
           // Normal first-clear progress remains permanent. A post-champion
           // perfect-sweep attempt is a true streak, so a loss restarts it at 0.
-          stage: perfectAttempt ? 0 : stageIndex,
+          stage: perfectAttempt ? 0 : current.firstClearStage,
+          firstClearStage: current.firstClearStage,
           perfectAttempt: false,
           perfectEligible: perfectAttempt ? true : false,
           retryNotBefore: Date.now() + 60000,
@@ -5519,7 +5530,7 @@ export default class RaceScene extends Phaser.Scene {
           teamChallengePerfectAttempt: perfectAttempt,
           regionId,
           stageNumber,
-          progress: perfectAttempt ? 0 : stageIndex,
+          progress: perfectAttempt ? 0 : current.firstClearStage,
         };
         return this.raceSettlement;
       }
@@ -5532,6 +5543,8 @@ export default class RaceScene extends Phaser.Scene {
           invited: true,
           activeSession: true,
           stage: nextStage,
+          firstClearStage: current.championEarned
+            ? TUNER_TEAM_CHALLENGE_STAGES : nextStage,
           retryNotBefore: 0,
         };
         this.registry.set('tunerTeamChallenges', store);
@@ -5601,6 +5614,7 @@ export default class RaceScene extends Phaser.Scene {
         ),
         perfectAttempt: false,
         stage: TUNER_TEAM_CHALLENGE_STAGES,
+        firstClearStage: TUNER_TEAM_CHALLENGE_STAGES,
         completedAt: current.completedAt || Date.now(),
         perfectAt: perfect
           ? (current.perfectAt || Date.now())

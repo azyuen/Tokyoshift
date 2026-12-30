@@ -2,7 +2,7 @@
 // hurdles appear here; invitations are optional narrative, not a progression gate.
 import {
   getTunerTeamChallengeState, isTunerTeamChallengeEligible, REGION_CHAMPIONSHIP_ORDER,
-} from './tunerChallenges.js?v=20261016-r550';
+} from './tunerChallenges.js?v=20261231-r827';
 import { isCrewComplete, getCrewBattleProgress } from './crewSystem.js?v=20261016-r550';
 
 export const MEET_PROGRESSION_BADGES = Object.freeze({

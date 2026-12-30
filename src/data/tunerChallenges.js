@@ -269,6 +269,18 @@ export function getTunerTeamChallengeState(source, regionId) {
     raw.perfectEligible !== false;
   const perfectEarned = Boolean(raw.perfectEarned || legacyPerfect);
   const perfectComplete = Boolean(perfectEarned);
+  const clampStage = value => Math.max(0, Math.min(TUNER_TEAM_CHALLENGE_STAGES,
+    Math.floor(Number(value) || 0)));
+  const savedStage = clampStage(raw.stage);
+  // First-clear wins are permanent. A Perfect Streak is only valid after
+  // the regional champion title, and has a separate, resettable cursor.
+  // Migrate older saves from their stage; retain the checkpoint even if an
+  // interrupted attempt later writes a stale stage of zero.
+  const firstClearStage = championEarned || perfectComplete
+    ? TUNER_TEAM_CHALLENGE_STAGES
+    : Math.min(TUNER_TEAM_CHALLENGE_STAGES - 1,
+        Math.max(savedStage, clampStage(raw.firstClearStage)));
+  const perfectAttempt = championEarned && !perfectComplete && Boolean(raw.perfectAttempt);
 
   return {
     regionId: key,
@@ -276,11 +288,11 @@ export function getTunerTeamChallengeState(source, regionId) {
     // seven-win sweep, but once the ★ has been earned no stale invite/session
     // flags may reopen the challenge or make its prizes claimable twice.
     invited: perfectComplete ? false : Boolean(raw.invited),
-    offeredOnce: Boolean(raw.offeredOnce || raw.invited || Number(raw.stage || 0) > 0),
+    offeredOnce: Boolean(raw.offeredOnce || raw.invited || firstClearStage > 0),
     // Once an event has actually started, the player can resume from the
     // permanent Meet action even if their very first race was a loss.
     firstAttemptStarted: Boolean(raw.firstAttemptStarted || raw.activeSession || raw.paused ||
-      raw.championEarned || raw.completed || Number(raw.stage || 0) > 0 || raw.playerCarId),
+      raw.championEarned || raw.completed || firstClearStage > 0 || raw.playerCarId),
     reofferVisitsRemaining: perfectComplete
       ? 0
       : Math.max(0, Number(raw.reofferVisitsRemaining || 0)),
@@ -293,10 +305,11 @@ export function getTunerTeamChallengeState(source, regionId) {
     perfectRewardClaimed: raw.perfectRewardClaimed == null
       ? legacyPerfect
       : Boolean(raw.perfectRewardClaimed),
-    perfectAttempt: perfectComplete ? false : Boolean(raw.perfectAttempt),
+    perfectAttempt,
+    firstClearStage,
     stage: perfectComplete
       ? TUNER_TEAM_CHALLENGE_STAGES
-      : Math.max(0, Math.min(TUNER_TEAM_CHALLENGE_STAGES, Number(raw.stage || 0))),
+      : championEarned ? savedStage : firstClearStage,
     misses: Math.max(0, Number(raw.misses || 0)),
     perfectEligible: raw.perfectEligible !== false,
     activeSession: perfectComplete ? false : Boolean(raw.activeSession),
