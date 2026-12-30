@@ -11,7 +11,7 @@ import CentralTokyoScene from './CentralTokyoScene.js?v=20261030-r741';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
 import DragRacingAI from '../ai/DragRacingAI.js?v=20261026-r687';
 import TouchControls from '../input/TouchControls.js?v=20261010-r462';
-import RaceHUD from '../ui/RaceHUD.js?v=20261231-r826';
+import RaceHUD from '../ui/RaceHUD.js?v=kids-review-1';
 import EngineAudioSystem from '../audio/EngineAudioSystem.js?v=20260921-r81';
 import { playRaceMusic } from '../audio/MusicManager.js?v=20260922-r99';
 import { cars } from '../data/cars.js?v=20261026-r687';
@@ -1673,6 +1673,7 @@ export default class FourLaneTestScene extends RaceScene {
   }
 
   showProfessionalMangaResult(standings, outcome) {
+    this.hud?.hide();
     // Unlike the old opaque popup, this is a frozen-race manga tableau in the
     // same visual language as RaceScene's regular end-of-race cutscene.
     const depth = 200;
@@ -1934,6 +1935,7 @@ export default class FourLaneTestScene extends RaceScene {
 
   showFourLaneResults() {
     if (this.resultsShown) return;
+    this.hud?.hide();
     this.resultsShown = true;
     this.controls.enabled = false;
     this.engineAudio?.fadeOut?.();
@@ -2221,3 +2223,4 @@ export default class FourLaneTestScene extends RaceScene {
     });
   }
 }
+
