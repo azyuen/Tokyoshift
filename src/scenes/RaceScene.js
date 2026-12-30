@@ -3174,13 +3174,23 @@ export default class RaceScene extends Phaser.Scene {
       if (this.greenClock != null && controlState.throttle > 0) this.kidsDriveClock += dt;
       const active = this.greenClock != null && controlState.throttle > 0;
       const auto = this.kidsDriver.update(dt, this.kidsDriveClock, this.greenClock == null ? null : 0);
+      // Coast-down uses the same transmission rather than leaving a child
+      // stranded in a high gear after lifting the accelerator.
+      if (!active && previousGear > 1 && this.kidsDriver.shiftState === 'none'
+          && this.player.transmission.shiftTimer <= 0
+          && this.player.speedMps / (2 * Math.PI * this.player.config.wheelRadius)
+            * 60 * this.player.transmission.ratio < this.player.engine.config.idleRPM * 1.65) {
+        this.player.requestGear(previousGear - 1);
+      }
       playerT = this.player.update(dt, {
         ...auto,
         throttle: controlState.throttle > 0 ? auto.throttle : 0,
         clutch: active ? auto.clutch : 1,
         nos: active && controlState.nos && this.player.engine.rpm > 1800 && previousGear > 0,
       });
-      if (previousGear > 0 && playerT.pendingGear) this.controls.animateAutoShift();
+      if (previousGear > 0 && playerT.pendingGear) {
+        this.controls.animateAutoShift(playerT.pendingGear < previousGear ? 'down' : 'up');
+      }
       const aiState = this.ai.update(dt, this.raceClock, this.greenClock);
       oppT = this.opponent.update(dt, {
         ...aiState, throttle: active ? aiState.throttle * 0.52 : 0,
@@ -3629,7 +3639,9 @@ export default class RaceScene extends Phaser.Scene {
       this.hud?.gearBack,
       this.hud?.gearText,
       this.hud?.speedText,
-      this.hud?.auxLabel,
+      this.hud?.auxFace,
+      this.hud?.g,
+      ...(this.hud?.auxLabels || []),
       this.treeSprite,
       this.streetCountdownText,
       this.rollCountdownText,
@@ -4602,7 +4614,9 @@ export default class RaceScene extends Phaser.Scene {
       this.hud?.gearBack,
       this.hud?.gearText,
       this.hud?.speedText,
-      this.hud?.auxLabel,
+      this.hud?.auxFace,
+      this.hud?.g,
+      ...(this.hud?.auxLabels || []),
       this.treeSprite,
       this.streetCountdownText,
       this.rollCountdownText,
