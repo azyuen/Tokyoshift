@@ -1,5 +1,5 @@
 import TouchControls from '../input/TouchControls.js?v=20261010-r462';
-import RaceHUD from '../ui/RaceHUD.js?v=20261010-r458';
+import RaceHUD from '../ui/RaceHUD.js?v=20261231-r826';
 import EngineAudioSystem from '../audio/EngineAudioSystem.js?v=20260930-r300';
 
 import { cars } from '../data/cars.js?v=20261026-r687';
@@ -275,19 +275,7 @@ export default class DynoScene extends Phaser.Scene {
     this.runButton = null;
     this.resultsButton = null;
 
-    if (this.dynoHud) {
-      [
-        this.dynoHud.cluster,
-        this.dynoHud.g,
-        this.dynoHud.status,
-        this.dynoHud.gearBack,
-        this.dynoHud.gearText,
-        this.dynoHud.speedText,
-        this.dynoHud.auxLabel,
-      ].forEach(obj => {
-        try { obj?.destroy?.(); } catch (e) {}
-      });
-    }
+    this.dynoHud?.destroy();
     this.dynoHud = null;
 
     try { this.audio?.destroy?.(); } catch (e) {}
@@ -512,7 +500,7 @@ export default class DynoScene extends Phaser.Scene {
   ensureDynoHud() {
     if (this.dynoHud) return;
     this.dynoHud = new RaceHUD(this, {
-      hasTurbo: Number(this.build.car.maximumBoost || 0) > 0.05,
+      hasTurbo: Number(this.build.car.maximumBoost || 0) > 0.01,
       hasNitrous: false,
       showGear: true,
     });
