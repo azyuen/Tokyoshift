@@ -76,7 +76,7 @@ import {
 } from '../data/encounterProfiles.js?v=20260926-r204';
 import { PROGRESSION_BALANCE } from '../data/progressionBalance.js?v=20260929-r271';
 import { applyEasyCashWinBonus } from '../data/careerProgression.js?v=20261010-r468';
-import { createMeetOpponentMatch } from '../data/meetMatchmaking.js?v=20261029-r717';
+import { createMeetOpponentMatch } from '../data/meetMatchmaking.js?v=20261231-r828';
 import { getNormalMeetCandidateCars, getNormalMeetPreferredClasses } from '../data/normalMeetCarSelection.js?v=20261029-r717';
 import {
   createStreetShowdownRounds,
@@ -106,7 +106,7 @@ import {
   isTunerTeamChallengeEligible,
   buildTunerTeamChallengeRounds,
   getRegionalRivalSignatureCarId,
-} from '../data/tunerChallenges.js?v=20261231-r827';
+} from '../data/tunerChallenges.js?v=20261231-r828';
 import { materialiseRegionalChallengeRounds } from '../data/regionalChallengeBuilds.js?v=20261010-r462';
 import {
   getTunerShopForRegion,
@@ -151,7 +151,7 @@ import {
 import { getCrewInviteDialogue } from '../data/crewDialogue.js?v=20261018-r588';
 import { createRegionalCrewBattleIntroduction } from '../data/crewBattleIntroductions.js?v=20261016-crew-battle-manga';
 import { getCrewBattleRegionRules, getCrewEventCarSetup } from '../data/crewBattleRules.js?v=20261020-r619';
-import { getMeetProgressionActions } from '../data/meetProgressionActions.js?v=20261231-r827';
+import { getMeetProgressionActions } from '../data/meetProgressionActions.js?v=20261231-r828';
 import { getRegionalChallengeReturnLines } from '../data/regionalChallengeReturnQuotes.js?v=20261016-r550';
 import { showStreetShowdownView } from '../ui/StreetShowdownView.js?v=20261022-r651';
 import { isStreetShowdownOfferRosterValid } from '../data/streetShowdownRoster.js?v=20261016-street-showdown-template';
@@ -2244,6 +2244,18 @@ export default class MeetScene extends Phaser.Scene {
       (_, i) => {
         const saved = old[i];
         const fresh = generated[i];
+        // Refresh only the rebalanced hardware on a resumed challenge.
+        // Retain the saved rival, paint, race format and first-clear checkpoint.
+        if (['YOKOHAMA', 'DAIKOKU'].includes(key) &&
+            saved?.characterId && characters[saved.characterId]) {
+          const carId = getRegionalRivalSignatureCarId(key, saved.characterId, fresh.carId);
+          return materialiseRegionalChallengeRounds([{
+            ...fresh, ...saved, carId, stageIndex: i, regionId: key,
+            workshopEra: fresh.workshopEra, tuningPointCap: fresh.tuningPointCap,
+            maxTuningLevel: fresh.maxTuningLevel, allowNos: fresh.allowNos,
+            specialistUpgradeCount: fresh.specialistUpgradeCount,
+          }], Number(this.registry.get('wins') || 0))[0];
+        }
         return saved?.characterId && characters[saved.characterId]
           ? { ...fresh, ...saved,
               carId: getRegionalRivalSignatureCarId(key, saved.characterId, fresh.carId) }
@@ -4634,6 +4646,7 @@ export default class MeetScene extends Phaser.Scene {
         difficulty: profile.difficulty,
         playerDifficulty: this.registry.get('playerDifficulty') || 'STANDARD',
         locationId,
+        streetCareer: this.registry.get('gameMode') !== 'arkonStory',
         refreshSeed: refreshBasis,
         slotIndex,
       });

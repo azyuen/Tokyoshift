@@ -12,7 +12,23 @@ export default class DragRacingAI {
     this.rating = clamp(Math.round(options.rating || 3), 1, 5);
     this.difficulty = options.playerDifficulty || 'STANDARD';
     this.rollingStart = Boolean(options.rollingStart);
-    this.legacy = this.difficulty === 'EASY' || options.tutorial === true;
+    // Career street rivals share launch and shift techniques across modes.
+    // Keep tutorials, other competitions and vehicle estimates on their original calibration.
+    const street = options.streetCareer === true && !options.tutorial;
+    this.legacy = (!street && this.difficulty === 'EASY') || options.tutorial === true;
+    // Time spent lifting and easing back onto the clutch. The grip margin
+    // is a driver's estimate, never a change to engine torque or tyre grip.
+    const easy = this.difficulty === 'EASY';
+    const measured = street && this.difficulty !== 'HARD';
+    // Scale caution with driven-wheel load. Applying the same large
+    // margin on a lightly loaded axle would starve it of launch torque.
+    const load = vehicle.tyres.drivenAxleWeightFraction * vehicle.tyres.launchLoadMultiplier;
+    const reserve = measured ? clamp((load - .50) / .50) : 0;
+    this.streetDelay = !measured ? 0 : this.rating >= 4
+      ? (easy ? .09 + .22 * reserve : .025 + .225 * reserve)
+      : (easy ? .14 : .045);
+    this.launchMargin = 1 - reserve * (easy ? .57 : .46);
+    this.driveMargin = 1 - reserve * (easy ? .19 : .15);
     this.smart = !this.legacy && this.rating >= 4;
     this.elite = this.rating === 5;
     this.precision = this.smart ? (this.elite ? 1 : this.difficulty === 'HARD' ? .88 : .72) : 0;
@@ -25,8 +41,9 @@ export default class DragRacingAI {
     this.tractionEstimateBias = this.smart ? this.jitter(this.elite ? .025 : .045) : 0;
     this.model = new DrivingModel(vehicle);
     // Deliberate pedal/gear execution delay, never a vehicle penalty.
-    this.executionHesitation = this.legacy ? 0 : [0, .22, .15, .025, 0, 0][this.rating];
-    this.reactionDelay = this.executionHesitation + Math.max(.115, lerp(.40, .14, this.reactionSkill)
+    const hesitation = this.legacy ? 0 : [0, .22, .15, .025, 0, 0][this.rating];
+    this.executionHesitation = hesitation + this.streetDelay;
+    this.reactionDelay = hesitation + this.streetDelay * .35 + Math.max(.115, lerp(.40, .14, this.reactionSkill)
       + this.jitter(this.smart ? lerp(.018, .006, this.precision) : .03));
     const base = vehicle.config.launchRPM ?? 4400;
     this.launchTargetRPM = clamp(base * lerp(.94, 1.01, this.launchSkill)
@@ -124,7 +141,7 @@ export default class DragRacingAI {
         this.shiftState = 'release';
         // Even elite drivers need finite time to coordinate clutch and throttle.
         this.releaseDuration = this.smart
-          ? (this.elite ? .105 : .145) + (1 - this.shiftSkill) * .085 + this.random() * .025
+          ? this.streetDelay + (this.elite ? .105 : .145) + (1 - this.shiftSkill) * .085 + this.random() * .025
           : lerp(.13, .065, this.shiftSkill) + this.executionHesitation + this.random() * .012;
         this.shiftTimer = this.releaseDuration;
       } else if (v.transmission.shiftTimer <= 0 && v.transmission.pendingGear == null) {
@@ -164,7 +181,7 @@ export default class DragRacingAI {
       this.shiftStartRPM = t.rpm;
       this.shiftState = 'lift';
       this.shiftTimer = this.smart
-        ? (this.elite ? .055 : .080) + (1 - this.shiftSkill) * .045 + this.random() * .024
+        ? this.streetDelay + (this.elite ? .055 : .080) + (1 - this.shiftSkill) * .045 + this.random() * .024
         : lerp(.085, .035, this.shiftSkill) + this.executionHesitation;
       return { throttle: this.smart ? 0 : .06, clutch: 1, nos: false };
     }
@@ -222,7 +239,7 @@ export default class DragRacingAI {
     // A driver's grip estimate isn't perfectly matched to the tyre model.
     const estimatedTraction = this.model.tractionForce() * (1 + this.tractionEstimateBias);
     const availableTorque = estimatedTraction * v.config.wheelRadius / (ratio * v.transmission.efficiency);
-    const margin = (this.elite ? .967 : .939) * (1 - correction);
+    const margin = (this.elite ? .967 : .939) * (1 - correction) * (t.gear === 1 && !this.rollingStart ? this.launchMargin : this.driveMargin);
     const capacityPedal = 1 - Math.pow(clamp(availableTorque * margin / v.clutch.maxTorqueNm), 1 / 1.35);
     const launching = !this.rollingStart && elapsed < 4 && t.gear === 1
       && t.speedKmh < 65 && t.clutchSlipRPM > 200;

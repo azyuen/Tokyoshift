@@ -14,12 +14,12 @@ export const tuned = {
   exhaustNosTuning: { headers:3, exhaust:3, muffler:3, nosKit:3, nitrousShot:3 },
   stage3Calibration: { ecuBias:2, boostBias:2, gearBias:2 },
 };
-export function run(carId, rating, { rolling=false, state={}, difficulty='STANDARD', seed=1, dt=1/120 }={}) {
+export function run(carId, rating, { streetCareer=false, skillOverride=null, rolling=false, state={}, difficulty='STANDARD', seed=1, dt=1/120 }={}) {
   const built = getBuiltCar(carId,state);
   const frozen = JSON.stringify(built);
   const v = new Vehicle(built.car,built.engine);
-  const skill = applyDifficultyToRivalAi(rolling ? getEncounterAi(rating) : boostAiForStandingStart(getEncounterAi(rating),rating),difficulty,{rollingStart:rolling});
-  const ai = new AI(v,skill,{rating,playerDifficulty:difficulty,rollingStart:rolling,raceDistanceM:804.672,random:random(seed)});
+  const skill = applyDifficultyToRivalAi(rolling ? (skillOverride ?? getEncounterAi(rating)) : boostAiForStandingStart(skillOverride ?? getEncounterAi(rating),rating),difficulty,{rollingStart:rolling});
+  const ai = new AI(v,skill,{streetCareer,rating,playerDifficulty:difficulty,rollingStart:rolling,raceDistanceM:804.672,random:random(seed)});
   for(let time=-3;time<0;time+=dt) v.update(dt,ai.update(dt,time,null));
   if(rolling) {
     const speed=60/3.6, wheel=speed/(2*Math.PI*v.config.wheelRadius)*60;

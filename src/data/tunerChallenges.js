@@ -213,6 +213,12 @@ function regionalTuningPointCap(regionId, stageIndex, playerDifficulty = 'STANDA
     return Math.max(0, Math.min(era.tuningPointCap, steps[stage] + modifier));
   }
 
+  // Leave a manual launch margin against the R32 and avoid the late
+  // RX-7 power jump in the penultimate Yokohama rolling heat.
+  if (normaliseRegion(regionId) === 'YOKOHAMA' && difficulty !== 'HARD') {
+    return [21, 24, 25, 26, 26, 24, 27][stage] - (difficulty === 'EASY' ? 3 : 0);
+  }
+
   // Warehouse rivals stay at 48 base points; late-stage specialist tunes
   // supply their extra difficulty instead of exceeding the physical Lv3 cap.
   if (era.workshopEra === 'WAREHOUSE') return era.tuningPointCap;
@@ -465,7 +471,16 @@ export function buildTunerTeamChallengeRounds(
   ];
   const pattern = REGION_RACE_PATTERNS[key] || REGION_RACE_PATTERNS.ODAIBA;
   const ratings = REGION_DRIVER_RATINGS[key] || REGION_DRIVER_RATINGS.ODAIBA;
-  const era = REGION_BUILD_ERAS[key] || REGION_BUILD_ERAS.ODAIBA;
+  // Daikoku opens at four championships, one before Warehouse HQ.
+  // A first clear at Canal Yard must remain possible. Rematches retain
+  // Warehouse hardware even if the garage purchase was deferred.
+  const progress = sourceValue(source, 'tunerTeamChallenges', {})?.[key];
+  const bridge = key === 'DAIKOKU' && source != null &&
+    sourceValue(source, 'gameMode') !== 'arkonStory' &&
+    Number(sourceValue(source, 'garageTier', 0)) < 2 &&
+    !progress?.championEarned && !progress?.completed;
+  const era = bridge ? REGION_BUILD_ERAS.YOKOHAMA
+    : REGION_BUILD_ERAS[key] || REGION_BUILD_ERAS.ODAIBA;
   const paintColors = [0xffffff, 0x2d7cff, 0xffd54a, 0xe94d5f, 0x46d39a, 0x9d73ff, 0x111111];
 
   return Array.from({ length: TUNER_TEAM_CHALLENGE_STAGES }, (_, index) => {
@@ -484,10 +499,12 @@ export function buildTunerTeamChallengeRounds(
       encounterAi: challengeAi(index, rating, key),
       difficulty: index === 6 ? 'PRO' : rating >= 5 ? 'ELITE' : rating >= 4 ? 'EXPERT' : rating >= 3 ? 'SKILLED' : 'ROOKIE',
       workshopEra: era.workshopEra,
-      tuningPointCap: regionalTuningPointCap(key, index, playerDifficulty),
+      tuningPointCap: bridge
+        ? [22, 23, 24, 25, 25, 26, 27][index] + (playerDifficulty === 'HARD' ? 3 : playerDifficulty === 'EASY' ? -3 : 0)
+        : regionalTuningPointCap(key, index, playerDifficulty),
       maxTuningLevel: era.maxTuningLevel,
       allowNos: era.allowNos,
-      specialistUpgradeCount: regionalSpecialistUpgradeCount(key, index, playerDifficulty),
+      specialistUpgradeCount: bridge ? 0 : regionalSpecialistUpgradeCount(key, index, playerDifficulty),
       raceType,
       distanceM,
     };

@@ -147,7 +147,11 @@ export function createMeetOpponentMatch(options = {}) {
     options.difficulty,
     options.playerDifficulty
   );
-  const bandId = options.bandId || rollMeetPerformanceBand(
+  // Reserve a close card in each ordinary Easy/Standard roster. Keep the
+  // other slots open to district favourites, upsets and wildcard builds.
+  const closeCard = options.streetCareer && options.playerDifficulty !== 'HARD'
+    && options.slotIndex === 0 && !options.bandId;
+  const bandId = closeCard ? 'comparable' : options.bandId || rollMeetPerformanceBand(
     random,
     options.raceType,
     options.difficulty,
@@ -220,6 +224,16 @@ export function createMeetOpponentMatch(options = {}) {
     pool = [...availableCandidates]
       .sort((a, b) => Math.abs(a.ratio - band.targetRatio) - Math.abs(b.ratio - band.targetRatio))
       .slice(0, Math.min(12, availableCandidates.length));
+  }
+
+  if (closeCard) {
+    // PI is inverse time cubed. Target a small hardware advantage for the
+    // player on Easy and near parity on Standard. Never widen the shortlist
+    // or bypass the local build ceiling to force an exact match.
+    const target = options.playerDifficulty === 'EASY' ? .94 : 1.03;
+    const distance = candidate => Math.abs(candidate.ratio - target);
+    const nearest = Math.min(...candidates.map(distance));
+    pool = candidates.filter(candidate => distance(candidate) <= nearest + .045);
   }
 
   const weighted = pool.map(candidate => ({

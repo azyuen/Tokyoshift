@@ -2,7 +2,7 @@ import { getInGamePlayerDisplayName } from '../data/characterDisplayName.js?v=20
 import { getStoryWorldPhase } from '../story/ArkonStoryTime.js?v=20261023-r653';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
 import TouchControls from '../input/TouchControls.js?v=20261010-r462';
-import DragRacingAI from '../ai/DragRacingAI.js?v=20261026-r687';
+import DragRacingAI from '../ai/DragRacingAI.js?v=20261231-r828';
 import { DrivingCoach } from '../ai/DrivingCoach.js?v=20261031-r747';
 import { isNamedArkonDen } from '../data/ginzaGallery.js?v=20261021-r633';
 import {
@@ -92,7 +92,7 @@ import {
   getTunerTeamChallengeState,
   buildTunerTeamChallengeRounds,
   getRegionalChallengeRaceSpec,
-} from '../data/tunerChallenges.js?v=20261231-r827';
+} from '../data/tunerChallenges.js?v=20261231-r828';
 import { materialiseRegionalChallengeRounds } from '../data/regionalChallengeBuilds.js?v=20261011-r484';
 import { createCharacterProfile } from '../characters/CharacterProfileRenderer.js?v=20261013-r493';
 import { createRaceCoachHud, createRaceDialogueHud } from '../ui/RaceCoachHud.js?v=20261023-r667';
@@ -785,6 +785,9 @@ export default class RaceScene extends Phaser.Scene {
       rollingStart: this.isRollingStart, rating: this.opponentEncounterRating,
       playerDifficulty: this.playerDifficulty, tutorial: this.isTutorial,
       raceDistanceM: this.raceDistanceM,
+      streetCareer: this.registry.get('gameMode') !== 'arkonStory' &&
+        (this.raceMode === 'TUNER_TEAM' ||
+          (this.raceMode === 'SINGLE' && !!this.explicitOpponentBuildState)),
     });
     // Developer inspection: scene.aiDiagnostics. No normal HUD output.
     this.aiDiagnostics = this.ai.diagnostics;
@@ -1403,7 +1406,7 @@ export default class RaceScene extends Phaser.Scene {
       const template = buildTunerTeamChallengeRounds(
         this.raceDistrict,
         this.playerCharacterId,
-        this.playerDifficulty
+        this.playerDifficulty, this.registry
       )[stageIndex];
       if (template) {
         const legalRound = materialiseRegionalChallengeRounds([{
