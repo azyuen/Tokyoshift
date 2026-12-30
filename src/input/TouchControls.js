@@ -374,7 +374,7 @@ export default class TouchControls {
     if (this.kidsMode) {
       this.clutch = 0;
       this.pendingGearRequest = null;
-      this.drawDynamic(this.scene.time.now < this.autoShiftUntil ? 'up' : 'neutral');
+      this.drawDynamic(this.scene.time.now < this.autoShiftUntil ? this.autoShiftDirection : 'neutral');
     } else this.drawDynamic(this.shifterSwipeDirection || 'neutral');
     return this.snapshot();
   }
@@ -435,8 +435,11 @@ export default class TouchControls {
     }
   }
 
-  animateAutoShift() {
-    if (this.kidsMode) this.autoShiftUntil = this.scene.time.now + 220;
+  animateAutoShift(direction = 'up') {
+    if (this.kidsMode) {
+      this.autoShiftDirection = direction;
+      this.autoShiftUntil = this.scene.time.now + 220;
+    }
   }
 
   hide() {
