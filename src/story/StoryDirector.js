@@ -88,7 +88,7 @@ export class StoryDirector {
   activeScene() {
     const scenes = this.game.scene?.getScenes?.(true) || [];
     return scenes.slice().reverse().find(s => s?.sys?.isActive?.() &&
-      !['BootScene','ProfileSelectScene','CharacterSelectScene'].includes(sceneName(s))) || null;
+      !['BootScene','ProfileSelectScene','CharacterSelectScene','KidsRaceScene'].includes(sceneName(s))) || null;
   }
   get status() {
     return {

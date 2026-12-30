@@ -1,7 +1,7 @@
 import { getInGamePlayerDisplayName } from '../data/characterDisplayName.js?v=20261024-r677';
 import { getStoryWorldPhase } from '../story/ArkonStoryTime.js?v=20261023-r653';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
-import TouchControls from '../input/TouchControls.js?v=20261010-r462';
+import TouchControls from '../input/TouchControls.js?v=kids-review-1';
 import DragRacingAI from '../ai/DragRacingAI.js?v=20261231-r828';
 import { DrivingCoach } from '../ai/DrivingCoach.js?v=20261031-r747';
 import { isNamedArkonDen } from '../data/ginzaGallery.js?v=20261021-r633';
@@ -20,7 +20,7 @@ import {
   applyDifficultyToRivalAi,
   normalisePlayerDifficulty,
 } from '../data/playerDifficulty.js?v=20261007-r399';
-import RaceHUD from '../ui/RaceHUD.js?v=20261231-r826';
+import RaceHUD from '../ui/RaceHUD.js?v=kids-review-1';
 import DebugHUD from '../ui/DebugHUD.js';
 import TokyoExpresswayBackground from '../environment/TokyoExpresswayBackground.js?v=20261010-r461';
 import { getOshiageElitePrize, OSHIAGE_ELITE_VENUES } from '../data/oshiageElite.js?v=20261015-r522';
@@ -655,7 +655,7 @@ export default class RaceScene extends Phaser.Scene {
       : savedPlayerState;
     this.playerPaintColor = getCarPaintColor(this.playerCarState);
 
-    if (!this.isTutorial && !this.isStoryCruise && this.opponentCarId) {
+    if (!this.kidsMode && !this.isTutorial && !this.isStoryCruise && this.opponentCarId) {
       recordCarMagazineSightings(this.registry, [{
         carId: this.opponentCarId,
         source: this.raceMode === 'TUNER_TEAM'
@@ -792,12 +792,27 @@ export default class RaceScene extends Phaser.Scene {
     // Developer inspection: scene.aiDiagnostics. No normal HUD output.
     this.aiDiagnostics = this.ai.diagnostics;
 
-    this.controls = new TouchControls(this, { nosEnabled: this.playerCapabilities.hasNitrous });
+    this.controls = new TouchControls(this, {
+      nosEnabled: this.playerCapabilities.hasNitrous, kidsMode: this.kidsMode,
+    });
+    if (this.kidsMode) {
+      this.player.transmission.currentGear = 1;
+      this.kidsDriver = new DragRacingAI(this.player, getEncounterAi(5), {
+        rating: 5, playerDifficulty: 'HARD', streetCareer: true,
+        raceDistanceM: this.raceDistanceM,
+      });
+      this.kidsDriveClock = 0;
+    }
     this.hud = new RaceHUD(this, {
+      kidsMode: this.kidsMode,
       hasTurbo: this.playerCapabilities.hasTurbo,
       hasNitrous: this.playerCapabilities.hasNitrous,
     });
     this.debug = new DebugHUD(this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.controls?.destroy();
+      this.hud?.destroy();
+    });
 
     this.raceClock = 0;
     this.countdownClock = 0;
@@ -1031,7 +1046,7 @@ export default class RaceScene extends Phaser.Scene {
 
     // Safe dev-only cutscene preview while staged. It is hidden during an
     // active race and raised above the result tableau only after the race ends.
-    this.devCutsceneControl = addDevCutsceneButton(this, 350, 54, { depth: 90 });
+    this.devCutsceneControl = this.kidsMode ? null : addDevCutsceneButton(this, 350, 54, { depth: 90 });
 
     if (this.raceMode === 'TUNER_TEAM') {
       const regionId = String(this.raceDistrict || '').toUpperCase();
@@ -1050,10 +1065,16 @@ export default class RaceScene extends Phaser.Scene {
       );
     }
 
+    if (this.kidsMode) {
+      this.stakeText.setText('KIDS MODE // AUTOMATIC');
+      this.cancelButtonText.setText('EXIT');
+      this.startRace();
+    }
     finishSceneLoading('READY TO RACE');
   }
 
   confirmCancelRace() {
+    if (this.kidsMode) { this.scene.start('ProfileSelectScene'); return; }
     if(this.isArkonCh6Cruise||this.isArkonCh10Cruise||this.isArkonCh7Solo)return; // No-input cinematics.
     if(this.isStoryCruise){
       this.endArkonStoryCruise();return;
@@ -1322,6 +1343,7 @@ export default class RaceScene extends Phaser.Scene {
   }
 
   showForfeitGameOver(forfeitedCarName = 'YOUR CAR') {
+    this.hideDrivingUI();
     this.resultsShown = true;
     this.controls.enabled = false;
     this.cancelButton?.disableInteractive();
@@ -2408,6 +2430,7 @@ export default class RaceScene extends Phaser.Scene {
       timedOut, clean, total, elapsed: resultSeconds };
     this.time.delayedCall(1500, () => {
       if (!this.sys.isActive() || !this.coachComplete || sceneCutsceneActive(this)) return;
+      this.hideDrivingUI();
       const banner = this.add.rectangle(780, 118, 660, 70, 0xfffcf1, 0.98)
         .setStrokeStyle(5, 0x111111).setScrollFactor(0).setDepth(150);
       const message = this.add.text(780, 118, 'PRACTICE FINISHED  //  TAP TO REVIEW', {
@@ -2917,6 +2940,7 @@ export default class RaceScene extends Phaser.Scene {
     this.tutorialComplete = true;
     this.tutorialTransitioning = true;
     this.clearTutorialHighlights();
+    this.hideDrivingUI();
 
     this.controls.enabled = false;
     this.controls.throttle = 0;
@@ -2982,8 +3006,8 @@ export default class RaceScene extends Phaser.Scene {
     this.startButtonText.setVisible(false);
     // The top-left location title replaces the cancel control only after
     // launch is pressed, at the same y-coordinate as the rival's name.
-    this.raceLocationText?.setVisible(true);
-    if (!this.isTutorial) {
+    this.raceLocationText?.setVisible(!this.kidsMode);
+    if (!this.isTutorial && !this.kidsMode) {
       this.cancelButton?.setVisible(false).disableInteractive();
       this.cancelButtonText?.setVisible(false);
     }
@@ -3029,7 +3053,11 @@ export default class RaceScene extends Phaser.Scene {
     this.raceClock += dt;
 
     if (Phaser.Input.Keyboard.JustDown(this.controls.keys.debug)) this.debug.toggle();
-    if (Phaser.Input.Keyboard.JustDown(this.controls.keys.restart)) this.scene.start('GarageScene');
+    if (Phaser.Input.Keyboard.JustDown(this.controls.keys.restart)) {
+      if (this.kidsMode) this.scene.restart(this.kidsOptions);
+      else this.scene.start('GarageScene');
+      return;
+    }
 
     if (this.resultsShown) return;
     if (this.isTutorial && this.tutorialComplete) return;
@@ -3139,6 +3167,35 @@ export default class RaceScene extends Phaser.Scene {
         : { ...controlState, nos: false };
       playerT = this.player.update(dt, coachedControls);
       oppT = null;
+    } else if (this.kidsMode) {
+      // Only the two child inputs control the car. Existing driving AI performs
+      // clutch/shift coordination, using the real torque curve and transmission.
+      const previousGear = this.player.transmission.currentGear;
+      if (this.greenClock != null && controlState.throttle > 0) this.kidsDriveClock += dt;
+      const active = this.greenClock != null && controlState.throttle > 0;
+      const auto = this.kidsDriver.update(dt, this.kidsDriveClock, this.greenClock == null ? null : 0);
+      // Coast-down uses the same transmission rather than leaving a child
+      // stranded in a high gear after lifting the accelerator.
+      if (!active && previousGear > 1 && this.kidsDriver.shiftState === 'none'
+          && this.player.transmission.shiftTimer <= 0
+          && this.player.speedMps / (2 * Math.PI * this.player.config.wheelRadius)
+            * 60 * this.player.transmission.ratio < this.player.engine.config.idleRPM * 1.65) {
+        this.player.requestGear(previousGear - 1);
+      }
+      playerT = this.player.update(dt, {
+        ...auto,
+        throttle: controlState.throttle > 0 ? auto.throttle : 0,
+        clutch: active ? auto.clutch : 1,
+        nos: active && controlState.nos && this.player.engine.rpm > 1800 && previousGear > 0,
+      });
+      if (previousGear > 0 && playerT.pendingGear) {
+        this.controls.animateAutoShift(playerT.pendingGear < previousGear ? 'down' : 'up');
+      }
+      const aiState = this.ai.update(dt, this.raceClock, this.greenClock);
+      oppT = this.opponent.update(dt, {
+        ...aiState, throttle: active ? aiState.throttle * 0.52 : 0,
+        clutch: active ? aiState.clutch : 1, nos: false,
+      });
     } else {
       const aiState = this.ai.update(dt, this.raceClock, this.greenClock);
       playerT = this.player.update(dt, controlState);
@@ -3273,7 +3330,7 @@ export default class RaceScene extends Phaser.Scene {
     }
     if (this.greenClock != null && opponentDistance >= this.raceDistanceM && this.opponentFinishClock == null) {
       this.opponentFinishClock = this.raceClock;
-      this.firstFinishClock ??= this.raceClock;
+      if (!this.kidsMode) this.firstFinishClock ??= this.raceClock;
     }
 
     this.aiDiagnostics.raceTimes = { ...this.opponentTimes };
@@ -3289,11 +3346,18 @@ export default class RaceScene extends Phaser.Scene {
       if (finishTimeout && !bothFinished && !dqComplete) {
         this.finishTimedOut = true;
       }
-      if (bothFinished || dqComplete || finishTimeout) this.finished = true;
+      if (this.kidsMode ? this.playerFinishClock != null : (bothFinished || dqComplete || finishTimeout)) this.finished = true;
     }
   }
 
+  hideDrivingUI() {
+    this.hud?.hide();
+    this.controls?.hide();
+  }
+
   showResultsOverlay() {
+    this.hideDrivingUI();
+    if (this.kidsMode) { this.showKidsResults(); return; }
     this.engineAudio?.fadeOut();
     const chapter08Race = this.raceMode === 'CHAPTER08';
     this.resultsShown = true;
@@ -3575,7 +3639,9 @@ export default class RaceScene extends Phaser.Scene {
       this.hud?.gearBack,
       this.hud?.gearText,
       this.hud?.speedText,
-      this.hud?.auxLabel,
+      this.hud?.auxFace,
+      this.hud?.g,
+      ...(this.hud?.auxLabels || []),
       this.treeSprite,
       this.streetCountdownText,
       this.rollCountdownText,
@@ -4548,7 +4614,9 @@ export default class RaceScene extends Phaser.Scene {
       this.hud?.gearBack,
       this.hud?.gearText,
       this.hud?.speedText,
-      this.hud?.auxLabel,
+      this.hud?.auxFace,
+      this.hud?.g,
+      ...(this.hud?.auxLabels || []),
       this.treeSprite,
       this.streetCountdownText,
       this.rollCountdownText,

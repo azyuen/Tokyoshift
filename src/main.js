@@ -61,7 +61,7 @@ async function startTokyoShift() {
     // car rendering and opening-story dependencies wait until those screens open.
     const [BootScene, ProfileSelectScene] = await Promise.all([
       loadScene('BOOT SCENE', './scenes/BootScene.js?v=20261229-r823'),
-      loadScene('PROFILE SELECT', './scenes/ProfileSelectScene.js?v=20261224-r819'),
+      loadScene('PROFILE SELECT', './scenes/ProfileSelectScene.js?v=kids-review-1'),
     ]);
     const CharacterSelectScene = makeDeferredScene('CharacterSelectScene',
       '../scenes/CharacterSelectScene.js?v=20261026-r687');
@@ -85,11 +85,12 @@ async function startTokyoShift() {
     const MeetScene = makeDeferredScene('MeetScene',
       '../scenes/MeetScene.js?v=20261231-r828');
     const RaceScene = makeDeferredScene('RaceScene',
-      '../scenes/RaceScene.js?v=20261231-r828');
+      '../scenes/RaceScene.js?v=kids-review-1');
+    const KidsRaceScene = makeDeferredScene('KidsRaceScene', '../scenes/KidsRaceScene.js?v=kids-review-1');
     const DevVaultStoryScene = makeDeferredScene('DevVaultStoryScene',
       '../scenes/DevVaultStoryScene.js?v=20261026-r687');
     const FourLaneTestScene = makeDeferredScene('FourLaneTestScene',
-      '../scenes/FourLaneTestScene.js?v=20261231-r826');
+      '../scenes/FourLaneTestScene.js?v=kids-review-1');
     const RunOverScene = makeDeferredScene('RunOverScene',
       '../scenes/RunOverScene.js?v=20261026-r687');
     const ResultScene = makeDeferredScene('ResultScene',
@@ -127,7 +128,7 @@ async function startTokyoShift() {
 
     const allScenes = [
       BootScene, ProfileSelectScene, CharacterSelectScene, TrainStationScene, GarageScene,
-      CrewSpaceScene, CrewScene, DynoScene, CentralTokyoScene, OshiageScene, MeetScene, RaceScene,
+      CrewSpaceScene, CrewScene, DynoScene, CentralTokyoScene, OshiageScene, MeetScene, RaceScene, KidsRaceScene,
       DevVaultStoryScene, FourLaneTestScene, RunOverScene, ResultScene, TunerShopScene, WheelCalibrationScene,
     ];
     // Phaser starts its first scene. Put the test scene first only when asked.
@@ -166,7 +167,7 @@ async function startTokyoShift() {
     window.TOKYO_SHIFT = new Phaser.Game(config);
     // Optional Story Director is installed after boot. A narrative module error
     // must never prevent a player reaching their profile on mobile/iPad.
-    import('./story/StoryDirector.js?v=20261101-r749')
+    import('./story/StoryDirector.js?v=kids-review-1')
       .then(({ installStoryDirector }) => installStoryDirector(window.TOKYO_SHIFT))
       .catch(error => console.error('[Tokyo SHIFT] Story Director unavailable', error));
     try { window.TOKYO_SHIFT_MENU_NAV?.destroy?.(); } catch (e) {}

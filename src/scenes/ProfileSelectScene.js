@@ -1,7 +1,8 @@
+import { REGION_CHAMPIONSHIP_ORDER } from '../data/tunerChallenges.js?v=20261231-r828';
 import { cloudEnabled, initCloud, syncCloud } from '../cloud/CloudSync.js';
 import { addCloudButton } from '../ui/CloudPanel.js';
 import { characters } from '../data/characters.js?v=20261023-r653';
-import { cars } from '../data/cars.js?v=20261026-r687';
+import { cars, carOrder } from '../data/cars.js?v=20261026-r687';
 import {
   getProfileSlots,
   getActiveProfileIndex,
@@ -70,6 +71,7 @@ export default class ProfileSelectScene extends Phaser.Scene {
     try { if (this.input.keyboard) this.input.keyboard.enabled = true; } catch (e) {}
 
     this.transitioning = false;
+    this.modeSelectOpen = false;
     this.profileObjects = [];
     this.profileCards = [];
     this.slots = getProfileSlots();
@@ -82,6 +84,7 @@ export default class ProfileSelectScene extends Phaser.Scene {
     this.drawBackdrop();
     this.drawProfiles();
     this.buildContinueButton();
+    this.buildKidsButton();
     this.refreshSelection();
     if (cloudEnabled) {
       addCloudButton(this);
@@ -362,6 +365,58 @@ export default class ProfileSelectScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(21);
 
     this.continueButton.on('pointerdown', () => this.confirmSelectedProfile());
+  }
+
+  buildKidsButton() {
+    const bg = this.add.rectangle(1210, 762, 330, 54, 0x17364c)
+      .setStrokeStyle(3, 0x63d7ff).setDepth(20).setInteractive({ useHandCursor: true });
+    this.add.text(1210, 762, 'KIDS MODE', { fontFamily: PIXEL_FONT, fontSize: '12px',
+      color: '#e6f8ff' }).setOrigin(.5).setDepth(21);
+    bg.on('pointerdown', () => {
+      if (this.transitioning || this._cloudOverlay || this.modeSelectOpen) return;
+      this.modeSelectOpen = true;
+      const objects = [];
+      const add = obj => { objects.push(obj); return obj; };
+      const depth = 1000;
+      add(this.add.rectangle(780, 420, 1560, 840, 0x030912, .94)
+        .setDepth(depth).setInteractive());
+      const label = (x, y, value, size = 16) => add(this.add.text(x, y, value, {
+        fontFamily: PIXEL_FONT, fontSize: size + 'px', color: '#eaf8ff',
+      }).setOrigin(.5).setDepth(depth + 2));
+      const button = (x, y, w, value, action) => {
+        const rect = add(this.add.rectangle(x, y, w, 78, 0x15394c)
+          .setStrokeStyle(2, 0x63d7ff).setDepth(depth + 1).setInteractive({ useHandCursor: true }));
+        label(x, y, value, 13);
+        rect.on('pointerdown', action);
+      };
+      let carIndex = Math.max(0, carOrder.indexOf('ae86')), regionIndex = 0, paintIndex = 0;
+      const colors = [0xd62932, 0x2373c8, 0xffce33, 0xffffff, 0x222222, 0x33aa55];
+      const colorNames = ['RED', 'BLUE', 'YELLOW', 'WHITE', 'BLACK', 'GREEN'];
+      label(780, 120, 'KIDS MODE', 27);
+      label(780, 190, 'CAR', 9);
+      label(780, 330, 'TRACK', 9);
+      label(780, 470, 'COLOUR', 9);
+      const rows = [
+        [260, () => cars[carOrder[carIndex]].shortName, delta => { carIndex = (carIndex + delta + carOrder.length) % carOrder.length; }],
+        [400, () => REGION_CHAMPIONSHIP_ORDER[regionIndex], delta => { regionIndex = (regionIndex + delta + REGION_CHAMPIONSHIP_ORDER.length) % REGION_CHAMPIONSHIP_ORDER.length; }],
+        [540, () => colorNames[paintIndex], delta => { paintIndex = (paintIndex + delta + colors.length) % colors.length; }],
+      ];
+      for (const [y, get, move] of rows) {
+        const value = label(780, y, get(), 18);
+        button(400, y, 110, '<', () => { move(-1); value.setText(get()); });
+        button(1160, y, 110, '>', () => { move(1); value.setText(get()); });
+      }
+      button(555, 710, 300, 'BACK', () => {
+        objects.forEach(obj => obj.destroy());
+        this.modeSelectOpen = false;
+      });
+      button(1005, 710, 360, 'RACE!', () => {
+        if (this.transitioning) return;
+        this.transitioning = true;
+        this.scene.start('KidsRaceScene', { carId: carOrder[carIndex],
+          region: REGION_CHAMPIONSHIP_ORDER[regionIndex], color: colors[paintIndex] });
+      });
+    });
   }
 
   selectProfile(index) {

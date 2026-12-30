@@ -10,7 +10,7 @@ export default class RaceHUD {
     // Race and Dyno deliberately consume the same canonical HUD placement.
     // No scene may supply its own x/y/scale override.
     const settings = getControlSettings();
-    const placement = settings?.layout?.hud || {};
+    const placement = options.kidsMode ? { dy: 40 } : settings?.layout?.hud || {};
     const viewportYOffset =
       Number(scene.scale?.height || CONTROL_REFERENCE.height) -
       Number(CONTROL_REFERENCE.height);
@@ -193,6 +193,11 @@ export default class RaceHUD {
     this.gearText.setVisible(this.showGear);
     this.gearBack.setVisible(this.showGear);
     this.speedText.setText(String(Math.round(t.speedKmh)));
+  }
+
+  hide() {
+    [this.cluster, this.auxFace, this.g, this.status, this.gearBack,
+      this.gearText, this.speedText, ...this.auxLabels].forEach(obj => obj?.setVisible(false));
   }
 
   destroy() {
