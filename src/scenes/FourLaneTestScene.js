@@ -6,7 +6,8 @@ import { isOpenDriverBriefing, restoreDriverBriefingParts, getProDriverHelmetInd
 // Shared four-wide track: Arkon Den's free dev practice and the paid pro cup.
 // Only pro-cup results enter professional standings; no street race settlement.
 // Reuses production two-lane Vehicle/AI, car rendering and control systems.
-import RaceScene from './RaceScene.js?v=20261011-r482';
+import RaceScene from './RaceScene.js?v=nos-review-1';
+import { hideNosExhaust } from '../vehicles/NosExhaustEffect.js?v=nos-review-1';
 import CentralTokyoScene from './CentralTokyoScene.js?v=20261030-r741';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
 import DragRacingAI from '../ai/DragRacingAI.js?v=20261026-r687';
@@ -622,7 +623,8 @@ export default class FourLaneTestScene extends RaceScene {
     // Only the track and car sprites zoom. The controls and HUD never move.
     const carObjects = this.runners.flatMap(({ visual: v }) =>
       [v.roadShadow, v.rearWheelBacking, v.frontWheelBacking,
-        v.rearWheel, v.frontWheel, v.driverSilhouette, ...v.bodyObjects]
+        v.rearWheel, v.frontWheel, v.driverSilhouette, ...v.bodyObjects,
+        ...(v.nosExhaust?.outlets || []).map(outlet => outlet.image)]
         .filter(Boolean)
     );
     this.trackRoot = this.add.container(0, 0, [
@@ -1568,12 +1570,6 @@ export default class FourLaneTestScene extends RaceScene {
       if (t.wheelspin) {
         this.trackFX.fillStyle(0xe0eff6, 0.16).fillCircle(v.rearX - 23, v.rearY + 5, 15);
       }
-      if (t.nosActive) {
-        this.trackFX.fillStyle(0x5acfff, 0.95)
-          .fillTriangle(v.exhaustX, v.exhaustY,
-            v.exhaustX - 28, v.exhaustY - 6,
-            v.exhaustX - 28, v.exhaustY + 6);
-      }
     });
   }
 
@@ -1936,6 +1932,7 @@ export default class FourLaneTestScene extends RaceScene {
 
   showFourLaneResults() {
     if (this.resultsShown) return;
+    this.runners.forEach(runner => hideNosExhaust(runner.visual?.nosExhaust));
     this.hud?.hide();
     this.resultsShown = true;
     this.controls.enabled = false;

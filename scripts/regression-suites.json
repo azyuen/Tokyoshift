@@ -1,5 +1,11 @@
 [
   {
+    "id": "animated-nos-exhaust",
+    "paths": ["src/vehicles/NosExhaustEffect.js", "src/data/exhaustAnchors.js", "src/scenes/RaceScene.js", "src/scenes/FourLaneTestScene.js", "src/scenes/KidsRaceScene.js", "assets/Cars/**", "tests/nos-exhaust-review.mjs"],
+    "commands": ["node --test tests/nos-exhaust-review.mjs tests/kids-automatic-review.mjs tests/kids-hud-review.mjs tests/four-lane-finish-regression.mjs tests/pro-season-nos-vehicle-build-20261102.mjs tests/pro-season-nos-disable-20261102.mjs"],
+    "artifacts": []
+  },
+  {
     "id": "garage-save-quota-r823",
     "paths": ["src/cloud/CloudLocal.js", "src/state/GameState.js", "src/scenes/MeetScene.js", "src/scenes/RaceScene.js", "tests/garage-save-quota-r823.mjs"],
     "commands": ["node --test tests/garage-save-quota-r823.mjs tests/garage-save-r817.mjs tests/cloud-saves-r818.mjs"],

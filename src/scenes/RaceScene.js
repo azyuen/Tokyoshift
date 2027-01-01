@@ -1,3 +1,4 @@
+import { createNosExhaust, updateNosExhaust, hideNosExhaust } from '../vehicles/NosExhaustEffect.js?v=nos-review-1';
 import { getInGamePlayerDisplayName } from '../data/characterDisplayName.js?v=20261024-r677';
 import { getStoryWorldPhase } from '../story/ArkonStoryTime.js?v=20261023-r653';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
@@ -1726,8 +1727,7 @@ export default class RaceScene extends Phaser.Scene {
       rearY: 0,
       frontX: 0,
       frontY: 0,
-      exhaustX: 0,
-      exhaustY: 0,
+      nosExhaust: createNosExhaust(this, body, cfg, depth),
     };
   }
 
@@ -2104,6 +2104,7 @@ export default class RaceScene extends Phaser.Scene {
   setArkonMx5OpponentVisible(visible) {
     const visual=this.opponentVisual;
     if(!visual)return;
+    if(!visible)hideNosExhaust(visual.nosExhaust);
     for(const sprite of [
       visual.rearWheel, visual.frontWheel,visual.rearWheelBacking,
       visual.frontWheelBacking,visual.roadShadow,...(visual.bodyObjects||[]),
@@ -2377,6 +2378,8 @@ export default class RaceScene extends Phaser.Scene {
   completeCoachedLesson(t, timedOut = false) {
     if (this.coachComplete) return;
     this.coachComplete = true;
+    hideNosExhaust(this.playerVisual?.nosExhaust);
+    hideNosExhaust(this.opponentVisual?.nosExhaust);
     this.resultsShown = true;
     this.controls.enabled = false;
     this.engineAudio?.fadeOut?.();
@@ -3351,6 +3354,8 @@ export default class RaceScene extends Phaser.Scene {
   }
 
   hideDrivingUI() {
+    hideNosExhaust(this.playerVisual?.nosExhaust);
+    hideNosExhaust(this.opponentVisual?.nosExhaust);
     this.hud?.hide();
     this.controls?.hide();
   }
@@ -6147,8 +6152,7 @@ export default class RaceScene extends Phaser.Scene {
     v.rearY = rearY;
     v.frontX = frontX;
     v.frontY = frontY;
-    v.exhaustX = drawX + c.exhaustOffsetX * v.bodyScale;
-    v.exhaustY = bodyY + c.exhaustOffsetY * v.bodyScale;
+    updateNosExhaust(v.nosExhaust, v.body, t.nosActive && !this.finished, dt);
   }
 
   drawEffects(pt, ot) {
@@ -6166,12 +6170,7 @@ export default class RaceScene extends Phaser.Scene {
       smoke(this.opponentVisual, Phaser.Math.Clamp(ot.slipRatio, 0, 1));
     }
 
-    if (pt.nosActive) {
-      const x = this.playerVisual.exhaustX;
-      const y = this.playerVisual.exhaustY;
-      this.fxG.fillStyle(0x58d9ff, 0.92).fillTriangle(x, y, x - 28, y - 6, x - 28, y + 6);
-      this.fxG.fillStyle(0xffffff, 0.82).fillTriangle(x - 4, y, x - 17, y - 3, x - 17, y + 3);
-    }
+    if (!ot) hideNosExhaust(this.opponentVisual?.nosExhaust);
   }
 
   drawStreetCrosswalk(cameraPx) {

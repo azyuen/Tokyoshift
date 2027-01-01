@@ -1,5 +1,5 @@
 // Arcade races reuse the real race scene and assets, but NEVER the career registry.
-import RaceScene from './RaceScene.js?v=kids-review-1';
+import RaceScene from './RaceScene.js?v=nos-review-1';
 import { carOrder } from '../data/cars.js?v=20261026-r687';
 import { REGION_CHAMPIONSHIP_ORDER } from '../data/tunerChallenges.js?v=20261231-r828';
 

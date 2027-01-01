@@ -85,12 +85,12 @@ async function startTokyoShift() {
     const MeetScene = makeDeferredScene('MeetScene',
       '../scenes/MeetScene.js?v=20261231-r828');
     const RaceScene = makeDeferredScene('RaceScene',
-      '../scenes/RaceScene.js?v=kids-review-1');
-    const KidsRaceScene = makeDeferredScene('KidsRaceScene', '../scenes/KidsRaceScene.js?v=kids-review-1');
+      '../scenes/RaceScene.js?v=nos-review-1');
+    const KidsRaceScene = makeDeferredScene('KidsRaceScene', '../scenes/KidsRaceScene.js?v=nos-review-1');
     const DevVaultStoryScene = makeDeferredScene('DevVaultStoryScene',
       '../scenes/DevVaultStoryScene.js?v=20261026-r687');
     const FourLaneTestScene = makeDeferredScene('FourLaneTestScene',
-      '../scenes/FourLaneTestScene.js?v=kids-review-1');
+      '../scenes/FourLaneTestScene.js?v=nos-review-1');
     const RunOverScene = makeDeferredScene('RunOverScene',
       '../scenes/RunOverScene.js?v=20261026-r687');
     const ResultScene = makeDeferredScene('ResultScene',
