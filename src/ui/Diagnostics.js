@@ -43,7 +43,7 @@ const template = `<style>
 .support p{font-size:15px}.support{height:111px}.support h3,.eyebrow,#slot{font-size:14px}
 .big{height:146px}.big img{height:140px}.legend{font-size:14px}.controls{font-size:13px}
 </style><main class="stage" id="stage">
-<header class="topbar"><div class="logo">TOKYO <b>SHIFT</b></div><div class="heading"><h1>DIAGNOSTICS</h1><p></p></div><div class="boost"><small>AVAILABLE BOOST</small><span id="boostHead">1.38 bar</span></div><button class="reset" id="dyno">Dyno</button><button class="reset" id="reset">Garage</button></header>
+<header class="topbar"><div class="logo">TOKYO <b>SHIFT</b></div><div class="heading"><h1>DIAGNOSTICS</h1><p></p></div><div class="boost"><small>AVAILABLE BOOST</small><span id="boostHead">1.38 bar</span></div><button class="reset" id="reset">Back to Dyno</button></header>
 <section class="diagram" aria-label="Vehicle underside schematic"><div class="grid"></div><div class="mapTop"><b>UNDERSIDE SCHEMATIC</b><span>FRONT &nbsp; → &nbsp; REAR</span></div>
 <div class="map" id="canvas">
 <svg viewBox="0 0 922 520" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="bodyGlow" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#263d4f" stop-opacity=".78"/><stop offset=".5" stop-color="#112635" stop-opacity=".5"/><stop offset="1" stop-color="#263d4f" stop-opacity=".78"/></linearGradient><pattern id="tread" width="8" height="15" patternUnits="userSpaceOnUse"><path d="M0 0 L8 7M0 8L8 15" stroke="#52677b" stroke-width="1" opacity=".6"/></pattern></defs>
@@ -71,7 +71,7 @@ const template = `<style>
 
 </main>`;
 
-export function openDiagnostics(scene,id,saved,restore,launch) {
+export function openDiagnostics(scene,id,saved,restore) {
   const state = JSON.parse(JSON.stringify(saved));
   const base = cars[id];
   const {car,engine} = buildDynoCar(id,state);
@@ -164,7 +164,7 @@ export function openDiagnostics(scene,id,saved,restore,launch) {
   }
   const observer=window.ResizeObserver ? new ResizeObserver(fit) : null;
   find('#reset').onclick=close;
-  find('#dyno').onclick=()=>{close();launch()};
+
   scene.events.once('shutdown',close);
   shell.appendChild(host);
   fit();

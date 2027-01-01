@@ -71,13 +71,13 @@ async function startTokyoShift() {
     // Preserve the canonical Phaser scene keys and their init-data contract.
     // The placeholder is replaced by the actual class on first entry.
     const GarageScene = makeDeferredScene('GarageScene',
-      '../scenes/GarageScene.js?v=20270101-r831');
+      '../scenes/GarageScene.js?v=20261230-r825');
     const CrewSpaceScene = makeDeferredScene('CrewSpaceScene',
       '../scenes/CrewSpaceScene.js?v=20261026-r687');
     const CrewScene = makeDeferredScene('CrewScene',
       '../scenes/CrewScene.js?v=20261026-r687');
     const DynoScene = makeDeferredScene('DynoScene',
-      '../scenes/DynoScene.js?v=20261231-r826');
+      '../scenes/DynoScene.js?v=20270101-r832');
     const CentralTokyoScene = makeDeferredScene('CentralTokyoScene',
       '../scenes/CentralTokyoScene.js?v=20261228-r820');
     const OshiageScene = makeDeferredScene('OshiageScene',

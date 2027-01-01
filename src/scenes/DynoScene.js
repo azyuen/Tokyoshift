@@ -702,6 +702,37 @@ export default class DynoScene extends Phaser.Scene {
       );
     }
 
+    // Intro objects are removed before a pull, graph management or calibration.
+    const mx = MONITOR.x + MONITOR.w / 2;
+    const my = MONITOR.y + MONITOR.h / 2;
+    const monitor = add(this.add.zone(mx, my, MONITOR.w, MONITOR.h)
+      .setDepth(30).setInteractive({ useHandCursor: true }));
+    add(this.add.rectangle(mx, my, 218, 48, 0x071723, 0.94)
+      .setStrokeStyle(2, 0x62e8c7).setDepth(31));
+    add(this.add.text(mx, my, 'DIAGNOSTICS', {
+      fontFamily: PIXEL_FONT, fontSize: '10px', color: '#a0ffec'
+    }).setOrigin(0.5).setDepth(32));
+    monitor.on('pointerdown', async () => {
+      if (this.dynoUiMode !== 'intro' || !this.input.enabled ||
+          this.dynoPurchaseConfirmObjects?.some(o => o.active)) return;
+      const input = this.input;
+      input.enabled = false;
+      const restore = () => { input.enabled = true; };
+      try {
+        const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270101-r832');
+        if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
+          restore();
+          return;
+        }
+        const state = this.registry.get('carStates')?.[this.carId] || this.carState;
+        openDiagnostics(this, this.carId, state, restore);
+      } catch (error) {
+        restore();
+        console.warn('Diagnostics unavailable', error);
+        this.daichiText?.setText('DIAGNOSTICS UNAVAILABLE // TAP MONITOR TO RETRY');
+      }
+    });
+
     const graphY = 440;
     const graphBox = add(this.add.rectangle(x, graphY, cardWidth, 50, 0x102138, 0.98)
       .setStrokeStyle(2, 0x55b8ff, 1)
