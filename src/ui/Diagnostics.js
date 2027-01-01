@@ -1,3 +1,4 @@
+import {normaliseStage3Calibration, getStage3CalibrationEligibility, getStage3CalibrationOption} from '../data/stage3Calibration.js?v=20261026-r687';
 import { cars } from '../data/cars.js?v=20261026-r687';
 import { buildDynoCar } from '../data/dyno.js?v=20261011-r479';
 import { getEngineTuning, ENGINE_TUNING_PARTS } from '../data/tuning.js?v=20261026-r687';
@@ -42,6 +43,28 @@ const template = `<style>
 #desc{height:auto;font-size:17px}.table{margin-top:12px}.stat,.stat b{font-size:15px}.stat{height:33px}
 .support p{font-size:15px}.support{height:111px}.support h3,.eyebrow,#slot{font-size:14px}
 .big{height:146px}.big img{height:140px}.legend{font-size:14px}.controls{font-size:13px}
+
+.cal .logo,.cal .legend,.cal .controls,.cal .boost{display:none}
+.cal .heading{margin:0;padding:0;border:0}.cal .heading h1{font-size:22px}
+.cal .heading p{max-width:380px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .reset{min-width:0;font:700 17px Arial;text-transform:none;padding:0 16px;margin-left:7px}
+.cal button:disabled{opacity:.48;cursor:default}
+.cal .primary{background:#80e9d1;color:#092332}
+.cal .part[data-tune]{border:2px solid #61dcbb;background:#102a30}
+.cal .part[data-tune="locked"]{border:1px dashed #91a2b0;background:#11202e}
+.cal .part[data-tune="pending"]{border-color:#60b8ff;background:#142f50}
+.cal .part[data-tune] .lvl{font-size:12px;white-space:nowrap;padding:2px 0}.cal .part[data-alert]{box-shadow:inset 0 0 0 3px var(--alert)}
+.cal .part.active{outline:3px solid white;outline-offset:1px}
+.cal .map{top:5px}.cal .mapTop{display:none}
+#notice{position:absolute;bottom:0;left:0;right:0;height:60px;background:#142536;padding:10px 16px;font:600 17px/20px Arial;color:#d5edff}
+.cal .editable .big,.cal .editable #desc,.cal .editable .table{display:none}
+.cal .editable #slot{margin-top:18px}.cal .editable #name{font-size:22px;height:48px}
+#adjust{font-size:17px;color:#bfd4e4}
+#adjust .step{display:flex;align-items:center;justify-content:space-between;margin:12px 0;color:white}
+#adjust button{width:64px;height:62px;background:#213f53;border:1px solid #76d5f0;border-radius:6px;font-size:31px}
+#adjust p{margin:8px 0;height:48px}
+#adjust .stat{height:38px}
+.cal .support{height:107px}.cal #boostText{font-size:15px}
 </style><main class="stage" id="stage">
 <header class="topbar"><div class="logo">TOKYO <b>SHIFT</b></div><div class="heading"><h1>DIAGNOSTICS</h1><p></p></div><div class="boost"><small>AVAILABLE BOOST</small><span id="boostHead">1.38 bar</span></div><button class="reset" id="reset">Back to Dyno</button></header>
 <section class="diagram" aria-label="Vehicle underside schematic"><div class="grid"></div><div class="mapTop"><b>UNDERSIDE SCHEMATIC</b><span>FRONT &nbsp; → &nbsp; REAR</span></div>
@@ -71,7 +94,8 @@ const template = `<style>
 
 </main>`;
 
-export function openDiagnostics(scene,id,saved,restore) {
+export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
+  calibrate = calibrate && scene.facilityTier >= 3 && !scene.isRentalSession && scene.dynoUiMode === 'stage3Tuning';
   const state = JSON.parse(JSON.stringify(saved));
   const base = cars[id];
   const {car,engine} = buildDynoCar(id,state);
@@ -99,6 +123,7 @@ export function openDiagnostics(scene,id,saved,restore) {
     const spec = defs[key].levels[levels[key]];
     const isNos = key==='nosKit' || key==='nitrousShot';
     const button = buttons.get(key);
+    if (calibrate) scene.stage3Part = key;
     for(const b of buttons.values()) {
       b.classList.toggle('active',b===button);
       b.setAttribute('aria-pressed',String(b===button));
@@ -125,6 +150,115 @@ export function openDiagnostics(scene,id,saved,restore) {
       row.appendChild(strong);
       table.appendChild(row);
     }
+
+    if (calibrate) refreshCalibration();
+  }
+
+  const keys = {ecu:'ecuBias',turbo:'boostBias',gearbox:'gearBias'};
+  const eligible = getStage3CalibrationEligibility(state);
+  const applied = normaliseStage3Calibration(state);
+  let notice, adjust, apply, test, pending;
+  function setupCalibration(){
+    find('#stage').classList.add('cal');
+    find('.heading h1').textContent='STAGE III  /  DIAGNOSTICS';
+    notice=document.createElement('div');
+    notice.id='notice';
+    find('.diagram').appendChild(notice);
+    adjust=document.createElement('div');
+    adjust.id='adjust';
+    find('#inspector').appendChild(adjust);
+    const action=(label,handler)=>{
+      const b=document.createElement('button');
+      b.className='reset';
+      b.textContent=label;
+      b.onclick=handler;
+      find('.topbar').insertBefore(b,find('#reset'));
+      return b;
+    };
+    action('Graphs',()=>{close();scene.showCalibrationReference()});
+    action('Presets',()=>{close();scene.openStage3PresetManager()});
+    action('Reset tune',()=>{
+      scene.stage3PendingTune=normaliseStage3Calibration({});
+      scene.stage3StatusMessage='';
+      refreshCalibration();
+    });
+    apply=action('Apply',()=>{close();scene.saveStage3Tuning()});
+    test=action('Apply & Test',()=>{
+      const mode=scene.stage3Part==='gearbox'?'drivetrain':'power';
+      close();
+      if(pending) scene.saveStage3Tuning(mode);
+      else scene.exitCalibration(mode);
+    });
+    test.classList.add('primary');
+    inspect(scene.stage3Part || 'ecu');
+  }
+
+  function refreshCalibration(){
+    const part=scene.stage3Part;
+    const key=keys[part];
+    const tune=scene.stage3PendingTune;
+    const changes=[];
+    for(const [id,k] of Object.entries(keys)){
+      const dirty=eligible[k] && tune[k]!==applied[k];
+      const b=buttons.get(id);
+      b.setAttribute('data-tune',!eligible[k]?'locked':dirty?'pending':'ready');
+      b.querySelector('.lvl').textContent=!eligible[k]?'LV 3 REQUIRED':(dirty?'* ':'')+getStage3CalibrationOption(k,tune[k]).label;
+      if(dirty)changes.push(id.toUpperCase());
+    }
+    pending=changes.length>0;
+    apply.disabled=!pending;
+    const run=part==='gearbox'?'Drivetrain':'Power';
+    test.textContent=(pending?'Apply & Test':'Test')+' · '+run;
+    notice.textContent=pending?'Pending changes · '+changes.join(' / ')+'     —     Applying clears the official rating. Back discards edits.':
+      scene.stage3StatusMessage || 'Select ECU, Turbo or Gearbox to calibrate. Each requires its Level 3 upgrade.';
+    const preview=buildDynoCar(id,{...state,stage3Calibration:{...tune}}).car;
+    const eng=preview.engineering;
+    const limitKey={'engine internals':'engine','fuel / ECU':'ecu','charge cooling':'intercooler'}[eng?.limitingHardware];
+    const near=eng?.requestedBoost>0 && eng.supportedBoost>0 && eng.requestedBoost>=0.95*eng.supportedBoost;
+    const alert=limitKey || (near?'turbo':null);
+    if(alert){
+      const target=buttons.get(alert);
+      target.setAttribute('data-alert','true');
+      target.style.setProperty('--alert',limitKey?'#ff776b':'#f6bb62');
+      find('#supportText').textContent=limitKey?'Base boost limited by '+eng.limitingHardware+'.':'Base boost within 5% of hardware limit.';
+    }
+    find('#boostText').textContent=preview.powerKW+' kW  ·  '+preview.torqueNm+' Nm  ·  '+Number(preview.maximumBoost||0).toFixed(2)+' bar';
+    find('.support h3').textContent=pending?'ESTIMATED OUTPUT':'CURRENT OUTPUT';
+    find('#inspector').classList.toggle('editable',!!key);
+    adjust.replaceChildren();
+    if(!key)return;
+    find('#slot').textContent=part.toUpperCase()+'  /  LV '+levels[part];
+    if(!eligible[key]){
+      adjust.textContent='Install the Level 3 '+part+' upgrade in the garage to unlock this calibration.';
+      return;
+    }
+    const option=getStage3CalibrationOption(key,tune[key]);
+    adjust.innerHTML='<div id="current"></div><div class="step"><button aria-label="Previous setting">−</button><b></b><button aria-label="Next setting">+</button></div><p></p>';
+    adjust.querySelector('#current').textContent='Applied · '+getStage3CalibrationOption(key,applied[key]).label;
+    adjust.querySelector('b').textContent=option.label;
+    adjust.querySelector('p').textContent=option.detail;
+    adjust.querySelectorAll('button').forEach((b,i)=>{
+      const value=tune[key]+(i?1:-1);
+      b.disabled=Math.abs(value)>2;
+      b.onclick=()=>{
+        tune[key]=value;
+        scene.stage3StatusMessage='';
+        refreshCalibration();
+      };
+    });
+    const metrics=part==='gearbox'?
+      [['First gear',c=>c.gearRatios[0].toFixed(2)],['Top gear',c=>c.gearRatios[c.gearRatios.length-1].toFixed(2)]]:
+      part==='turbo'?[['Boost (bar)',c=>Number(c.maximumBoost||0).toFixed(2)],['Onset (rpm)',c=>c.boostOnsetRPM]]:
+      [['Power (kW)',c=>c.powerKW],['Torque (Nm)',c=>c.torqueNm]];
+    for(const [label,get] of metrics){
+      const row=document.createElement('div');
+      row.className='stat';
+      row.textContent=label;
+      const value=document.createElement('b');
+      value.textContent=get(car)+' → '+get(preview);
+      row.appendChild(value);
+      adjust.appendChild(row);
+    }
   }
   for(const [key,x,y,group,label] of layout) {
     const level=levels[key];
@@ -149,7 +283,8 @@ export function openDiagnostics(scene,id,saved,restore) {
     buttons.set(key,b);
     find('#canvas').appendChild(b);
   }
-  inspect('engine');
+  if (calibrate) setupCalibration();
+  else inspect('engine');
   const shell=document.getElementById('game-shell');
   function fit(){
     const scale=Math.min(shell.clientWidth/1280,shell.clientHeight/690);
@@ -163,7 +298,11 @@ export function openDiagnostics(scene,id,saved,restore) {
     restore();
   }
   const observer=window.ResizeObserver ? new ResizeObserver(fit) : null;
-  find('#reset').onclick=close;
+  find('#reset').onclick=()=>{
+    if(calibrate && pending && !window.confirm('Discard pending calibration changes?')) return;
+    close();
+    if(calibrate) scene.exitCalibration();
+  };
 
   scene.events.once('shutdown',close);
   shell.appendChild(host);

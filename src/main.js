@@ -77,7 +77,7 @@ async function startTokyoShift() {
     const CrewScene = makeDeferredScene('CrewScene',
       '../scenes/CrewScene.js?v=20261026-r687');
     const DynoScene = makeDeferredScene('DynoScene',
-      '../scenes/DynoScene.js?v=20270101-r832');
+      '../scenes/DynoScene.js?v=20270102-r833');
     const CentralTokyoScene = makeDeferredScene('CentralTokyoScene',
       '../scenes/CentralTokyoScene.js?v=20261228-r820');
     const OshiageScene = makeDeferredScene('OshiageScene',

@@ -16,12 +16,10 @@ import {
 } from '../data/dyno.js?v=20261011-r479';
 import { createOfficialDynoReading } from '../data/carRatings.js?v=20261004-r325';
 import {
-  STAGE3_CALIBRATION_OPTIONS,
   STAGE3_PRESET_SAVE_COST,
   MAX_STAGE3_PRESETS,
   normaliseStage3Calibration,
   getStage3CalibrationEligibility,
-  getStage3CalibrationOption,
   describeStage3Calibration,
   getStage3Presets,
   findMatchingStage3Preset,
@@ -672,10 +670,10 @@ export default class DynoScene extends Phaser.Scene {
     if (this.facilityTier >= 3) {
       drawStageCard(
         nextTop, 0xd9b65f,
-        'TUNING CONSOLE  //  TRADE-OFF SETUP',
+        'DIAGNOSTICS  //  CALIBRATION',
         'ECU CURVE + BOOST CURVE + GEAR SPREAD',
         'STAGE 3',
-        'OPEN TUNING CONSOLE',
+        'OPEN DIAGNOSTICS',
         () => this.openStage3Tuning()
       );
     } else if (this.facilityTier === 2) {
@@ -715,11 +713,12 @@ export default class DynoScene extends Phaser.Scene {
     monitor.on('pointerdown', async () => {
       if (this.dynoUiMode !== 'intro' || !this.input.enabled ||
           this.dynoPurchaseConfirmObjects?.some(o => o.active)) return;
+      if (this.facilityTier >= 3) return this.openStage3Tuning();
       const input = this.input;
       input.enabled = false;
       const restore = () => { input.enabled = true; };
       try {
-        const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270101-r832');
+        const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r833');
         if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
           restore();
           return;
@@ -1115,6 +1114,7 @@ export default class DynoScene extends Phaser.Scene {
 
     this.dynoUiMode = 'stage3Tuning';
     this.dynoRunMode = 'power';
+    this.stage3Part = 'ecu';
     this.stage3PendingTune = normaliseStage3Calibration(this.carState || {});
     this.stage3StatusMessage = '';
     this.setHeaderContext('STAGE III // TUNING CONSOLE');
@@ -1128,15 +1128,38 @@ export default class DynoScene extends Phaser.Scene {
     this.renderStage3Tuning();
   }
 
-  renderStage3Tuning() {
-    if (this.dynoUiMode !== 'stage3Tuning') return;
+  async renderStage3Tuning() {
+    if (this.dynoUiMode !== 'stage3Tuning' || this.facilityTier < 3 || this.isRentalSession) return;
     this.clearUiObjects('activeUiObjects');
+    const input = this.input;
+    input.enabled = false;
+    const restore = () => { input.enabled = true; };
+    try {
+      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r833');
+      if (!this.sys.isActive() || this.dynoUiMode !== 'stage3Tuning') return restore();
+      openDiagnostics(this, this.carId, this.carState, restore, true);
+    } catch (error) {
+      restore();
+      console.warn('Calibration unavailable', error);
+      this.exitCalibration();
+      this.daichiText?.setText('CALIBRATION UNAVAILABLE // RETRY');
+    }
+  }
 
+  exitCalibration(testMode) {
+    this.daichiMessageBoard?.setVisible(true);
+    this.daichiText?.setVisible(true);
+    if (testMode) this.enterDynoTest(testMode);
+    else this.returnToDynoMenu();
+  }
+
+  showCalibrationReference() {
+    this.clearUiObjects('activeUiObjects');
     const add = obj => this.addUiObject('activeUiObjects', obj);
     const panelX = 1265;
-    const panelY = 450;
+    const panelY = 196;
     const panelW = 570;
-    const panelH = 780;
+    const panelH = 248;
     const eligibility = getStage3CalibrationEligibility(this.carState || {});
     const tune = normaliseStage3Calibration(this.stage3PendingTune || {});
     const powerRuns = this.getDynoGraphSlots('power');
@@ -1185,7 +1208,7 @@ export default class DynoScene extends Phaser.Scene {
           this.stage3ReferenceIndex = index;
           this.graphViewIndex = index;
           this.previousRun = powerRuns[index];
-          this.renderStage3Tuning();
+          this.showCalibrationReference();
         });
       }
     });
@@ -1210,222 +1233,12 @@ export default class DynoScene extends Phaser.Scene {
       }
     ).setOrigin(0.5).setDepth(32));
 
-    const activeTune = normaliseStage3Calibration(this.carState || {});
-    const activeLabels = describeStage3Calibration(activeTune);
-    const pendingTune = normaliseStage3Calibration(this.stage3PendingTune || {});
-    const hasPendingChanges =
-      activeTune.ecuBias !== pendingTune.ecuBias ||
-      activeTune.boostBias !== pendingTune.boostBias ||
-      activeTune.gearBias !== pendingTune.gearBias;
-
-    add(this.add.text(
-      panelX,
-      220,
-      'ACTIVE // ECU ' + activeLabels.ecu +
-        ' // BOOST ' + activeLabels.boost +
-        ' // GEARS ' + activeLabels.gears +
-        (hasPendingChanges ? ' // PENDING CHANGES' : ''),
-      {
-        fontFamily: PIXEL_FONT,
-        fontSize: '4px',
-        color: hasPendingChanges ? '#ffcf71' : '#72e7bd',
-        align: 'center',
-        wordWrap: { width: 520 },
-      }
-    ).setOrigin(0.5).setDepth(32));
-
-    const rows = [
-      {
-        key: 'ecuBias',
-        y: 325,
-        title: 'ECU CURVE',
-        sprite: 'tuningPartEcuL3',
-        requirement: 'REQUIRES MOTORSPORT ECU // LEVEL 3',
-        left: 'MIDRANGE',
-        right: 'TOP END',
-        accent: 0x62e8c7,
-      },
-      {
-        key: 'boostBias',
-        y: 465,
-        title: 'BOOST CURVE',
-        sprite: 'tuningPartTurboL3',
-        requirement: 'REQUIRES BIG TURBO // LEVEL 3',
-        left: 'EARLY',
-        right: 'LATE / STRONG',
-        accent: 0x43dfff,
-      },
-      {
-        key: 'gearBias',
-        y: 605,
-        title: 'GEAR SPREAD',
-        sprite: 'tuningPartGearboxL3',
-        requirement: 'REQUIRES DOG BOX // LEVEL 3',
-        left: 'CLOSE',
-        right: 'WIDE',
-        accent: 0xffc86a,
-      },
-    ];
-
-    rows.forEach(row => {
-      const unlocked = Boolean(eligibility[row.key]);
-      const current = tune[row.key];
-      const option = getStage3CalibrationOption(row.key, current);
-
-      add(this.add.rectangle(panelX, row.y, 530, 118, 0x07111d, unlocked ? 0.86 : 0.72)
-        .setStrokeStyle(1, unlocked ? row.accent : 0x47535a, unlocked ? 0.62 : 0.48)
-        .setDepth(30.5));
-
-      const sprite = add(this.add.image(1070, row.y, row.sprite)
-        .setDepth(32)
-        .setAlpha(unlocked ? 1 : 0.30));
-      if (this.textures.exists(row.sprite)) {
-        const source = this.textures.get(row.sprite).getSourceImage();
-        sprite.setScale(Math.min(62 / Math.max(1, source.width), 62 / Math.max(1, source.height)));
-      }
-
-      add(this.add.text(1120, row.y - 42, row.title + '  //  ' + (option?.label || 'BALANCED'), {
-        fontFamily: PIXEL_FONT,
-        fontSize: '6px',
-        color: unlocked
-          ? '#' + row.accent.toString(16).padStart(6, '0')
-          : '#71808a',
-      }).setDepth(32));
-
-      if (!unlocked) {
-        add(this.add.text(1120, row.y + 5, row.requirement, {
-          fontFamily: PIXEL_FONT,
-          fontSize: '5px',
-          color: '#806f62',
-          wordWrap: { width: 410 },
-        }).setDepth(32));
-        return;
-      }
-
-      add(this.add.text(1220, row.y - 10, row.left, {
-        fontFamily: BODY_FONT,
-        fontSize: '6px',
-        color: '#839aa8',
-        fontStyle: '700',
-      }).setOrigin(1, 0.5).setDepth(32));
-
-      add(this.add.text(1510, row.y - 10, row.right, {
-        fontFamily: BODY_FONT,
-        fontSize: '6px',
-        color: '#839aa8',
-        fontStyle: '700',
-      }).setOrigin(1, 0.5).setDepth(32));
-
-      STAGE3_CALIBRATION_OPTIONS[row.key].forEach((preset, presetIndex) => {
-        const bx = 1230 + presetIndex * 62;
-        const selected = preset.value === current;
-        const button = add(this.add.rectangle(
-          bx,
-          row.y + 15,
-          36,
-          28,
-          selected ? row.accent : 0x102138,
-          selected ? 0.92 : 0.98
-        )
-          .setStrokeStyle(1, selected ? 0xffffff : row.accent, selected ? 0.85 : 0.55)
-          .setInteractive({ useHandCursor: true })
-          .setDepth(31));
-
-        add(this.add.text(
-          bx,
-          row.y + 15,
-          preset.value > 0 ? '+' + preset.value : String(preset.value),
-          {
-            fontFamily: PIXEL_FONT,
-            fontSize: '4px',
-            color: selected ? '#07111d' : '#dcecf4',
-          }
-        ).setOrigin(0.5).setDepth(32));
-
-        button.on('pointerdown', () => {
-          this.stage3PendingTune = {
-            ...normaliseStage3Calibration(this.stage3PendingTune || {}),
-            [row.key]: preset.value,
-          };
-          this.stage3StatusMessage = '';
-          this.renderStage3Tuning();
-        });
-      });
-
-      add(this.add.text(1365, row.y + 47, option?.detail || '', {
-        fontFamily: BODY_FONT,
-        fontSize: '6px',
-        color: '#9ab0bc',
-        fontStyle: '700',
-        align: 'center',
-        wordWrap: { width: 355 },
-      }).setOrigin(0.5).setDepth(32));
-    });
-
-    const save = add(this.add.rectangle(1095, 730, 150, 44, 0x2a2615, 0.98)
-      .setStrokeStyle(2, 0xffd45a, 1)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(31));
-    add(this.add.text(1095, 730, 'APPLY TUNE', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '6px',
-      color: '#fff0b5',
+    const back = add(this.add.rectangle(panelX, 268, 420, 60, 0x102138)
+      .setStrokeStyle(2, 0x55b8ff).setInteractive({useHandCursor:true}).setDepth(31));
+    add(this.add.text(panelX, 268, 'BACK TO DIAGNOSTICS', {
+      fontFamily: PIXEL_FONT, fontSize:'9px',color:'#eef8ff'
     }).setOrigin(0.5).setDepth(32));
-    save.on('pointerdown', () => this.saveStage3Tuning());
-
-    const presets = getStage3Presets(this.carState || {});
-    const presetCount = presets.filter(Boolean).length;
-    const presetButton = add(this.add.rectangle(1270, 730, 180, 44, 0x1d2418, 0.98)
-      .setStrokeStyle(2, 0xd9b65f, 1)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(31));
-    add(this.add.text(1270, 730, 'PRESETS ' + presetCount + '/' + MAX_STAGE3_PRESETS, {
-      fontFamily: PIXEL_FONT,
-      fontSize: '5px',
-      color: '#ffe08a',
-    }).setOrigin(0.5).setDepth(32));
-    presetButton.on('pointerdown', () => this.openStage3PresetManager());
-
-    const reset = add(this.add.rectangle(1450, 730, 150, 44, 0x102138, 0.98)
-      .setStrokeStyle(2, 0x65879a, 1)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(31));
-    add(this.add.text(1450, 730, 'BALANCED', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '5px',
-      color: '#cce4ef',
-    }).setOrigin(0.5).setDepth(32));
-    reset.on('pointerdown', () => {
-      this.stage3PendingTune = { ecuBias: 0, boostBias: 0, gearBias: 0 };
-      this.stage3StatusMessage = 'BALANCED PRESET LOADED // APPLY TUNE TO USE';
-      this.renderStage3Tuning();
-    });
-
-    const back = add(this.add.rectangle(panelX, 785, 420, 44, 0x102138, 0.98)
-      .setStrokeStyle(2, 0x55b8ff, 1)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(31));
-    add(this.add.text(panelX, 785, 'RETURN TO DYNO', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '7px',
-      color: '#eef8ff',
-    }).setOrigin(0.5).setDepth(32));
-    back.on('pointerdown', () => {
-      this.daichiMessageBoard?.setVisible(true);
-      this.daichiText?.setVisible(true);
-      this.returnToDynoMenu();
-    });
-
-    if (this.stage3StatusMessage) {
-      add(this.add.text(panelX, 690, this.stage3StatusMessage, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '5px',
-        color: '#ffe08a',
-        align: 'center',
-        wordWrap: { width: 520 },
-      }).setOrigin(0.5).setDepth(32));
-    }
-
+    back.on('pointerdown', () => this.renderStage3Tuning());
     this.graphViewIndex = this.stage3ReferenceIndex;
     this.previousRun = selectedRun;
     this.points = [];
@@ -1645,7 +1458,7 @@ export default class DynoScene extends Phaser.Scene {
     });
   }
 
-  saveStage3Tuning() {
+  saveStage3Tuning(testMode = null) {
     if (this.facilityTier < 3 || !this.carId) return;
 
     const carStates = { ...(this.registry.get('carStates') || {}) };
@@ -1689,7 +1502,8 @@ export default class DynoScene extends Phaser.Scene {
         ' // OFFICIAL RATING CLEARED'
       : 'ACTIVE TUNE ALREADY MATCHES THESE SETTINGS';
 
-    this.renderStage3Tuning();
+    if (testMode) this.exitCalibration(testMode);
+    else this.renderStage3Tuning();
   }
 
   
