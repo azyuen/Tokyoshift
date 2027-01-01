@@ -1,4 +1,4 @@
-import { createNosExhaust, updateNosExhaust, hideNosExhaust } from '../vehicles/NosExhaustEffect.js?v=nos-review-1';
+import { createNosExhaust, updateNosExhaust, hideNosExhaust } from '../vehicles/NosExhaustEffect.js?v=nos-shot-styles-1';
 import { getInGamePlayerDisplayName } from '../data/characterDisplayName.js?v=20261024-r677';
 import { getStoryWorldPhase } from '../story/ArkonStoryTime.js?v=20261023-r653';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
@@ -895,7 +895,8 @@ export default class RaceScene extends Phaser.Scene {
       1.0,
       this.playerPaintColor,
       characters[this.playerCharacterId],
-      this.playerCarState
+      this.playerCarState,
+      this.player.nitrous.powerHp
     );
     this.opponentVisual = this.isTutorial || this.isStoryCruise
       ? null
@@ -905,7 +906,8 @@ export default class RaceScene extends Phaser.Scene {
           0.88,
           this.opponentPaintColor,
           rivalDisplayCharacter,
-          {}
+          {},
+          this.opponent.nitrous.powerHp
         );
 
     // The base of the signal stands in front of the foreground roadside
@@ -1616,7 +1618,8 @@ export default class RaceScene extends Phaser.Scene {
     roleScale,
     paintColor = DEFAULT_PAINT_COLOR,
     driverCharacter = null,
-    carState = {}
+    carState = {},
+    shotPowerHp = 0
   ) {
     const cfg = car.visual;
     const wheelCfg = getVisualModWheelVisual(car, carState);
@@ -1727,7 +1730,7 @@ export default class RaceScene extends Phaser.Scene {
       rearY: 0,
       frontX: 0,
       frontY: 0,
-      nosExhaust: createNosExhaust(this, body, cfg, depth),
+      nosExhaust: createNosExhaust(this, body, cfg, depth, shotPowerHp),
     };
   }
 
