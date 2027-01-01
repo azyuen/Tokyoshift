@@ -1,3 +1,4 @@
+import { garageEngineKey } from '../ui/EngineArt.js?v=20270102-r834';
 import { showOfficeCouponHunt } from '../ui/OfficeCouponHuntPanel.js?v=20261029-r716';
 import { getStoryWorldPhase } from '../story/ArkonStoryTime.js?v=20261023-r653';
 import {canArkonCh7BuyStoryParts} from '../data/arkonChapter07Progress.js?v=20261025-r684';
@@ -5429,7 +5430,7 @@ export default class GarageScene extends Phaser.Scene {
     }
 
     const car = cars[this.selectedCarId];
-    const engineKey = car?.visual?.engineKey;
+    const engineKey = garageEngineKey(this,car,level);
     const insetLeft = SIDE.x + 18;
     const insetTop = SIDE.y + 13;
     const insetW = SIDE.w - 36;
@@ -5638,7 +5639,7 @@ export default class GarageScene extends Phaser.Scene {
 
   resolveEnginePartSpriteKey(partId, spec, car) {
     if (partId === 'engine') {
-      return car?.visual?.engineKey || null;
+      return garageEngineKey(this,car,spec?.level || 0);
     }
 
     if (partId === 'turbo') {

@@ -1,3 +1,5 @@
+import {engineCanvas,configuration} from './EngineArt.js?v=20270102-r834';
+import {powertrain} from './PowertrainLayout.js?v=20270102-r834';
 import {normaliseStage3Calibration, getStage3CalibrationEligibility, getStage3CalibrationOption} from '../data/stage3Calibration.js?v=20261026-r687';
 import { cars } from '../data/cars.js?v=20261026-r687';
 import { buildDynoCar } from '../data/dyno.js?v=20261011-r479';
@@ -7,7 +9,7 @@ import { getDrivetrainTuning, getChassisTuning, getExhaustNosTuning,
 import { getNosEquipment } from '../data/nosEquipment.js';
 
 const defs = {...ENGINE_TUNING_PARTS,...DRIVETRAIN_TUNING_PARTS,...CHASSIS_TUNING_PARTS,...EXHAUST_NOS_TUNING_PARTS};
-const layout = [
+export const components = [
 ['intake',150,130,'air','Air intake','Filters and supplies air to the compressor. Better airflow improves breathing and turbo response.'],
 ['turbo',267,130,'air','Turbo','Compresses intake air using exhaust energy. Larger turbos request more boost; supporting hardware sets the usable limit.'],
 ['intercooler',90,268,'air','Intercooler','Cools compressed intake air. Better charge cooling raises the thermal boost ceiling.'],
@@ -78,16 +80,7 @@ const template = `<style>
 <path d="M63 169L99 137H126M63 352L99 385H126M797 135H850L873 168M797 389H850L873 352" fill="none" stroke="#6f8ea3" stroke-width="2" opacity=".7"/>
 <g stroke="#4b697e" fill="none" stroke-width="7" opacity=".55"><path d="M266 116H655M266 407H655M98 154H151M98 369H151M780 155H847M780 367H847"/><path d="M197 96V425M724 96V425"/></g>
 <g fill="#152532" stroke="#456175" stroke-width="1.5" opacity=".8"><path d="M313 203L327 183H547L570 224V296L547 336H327L313 317Z"/><path d="M583 223H680V297H583Z"/><path d="M79 210L102 187H165V335H102L79 315Z"/><path d="M780 207H856V315H780Z"/></g>
-<!-- Axles, driveshaft tunnel, and AWD front transfer path -->
-<g fill="none" stroke-linecap="round"><path d="M197 105V417M724 105V417" stroke="#91a9b8" stroke-width="5" opacity=".55"/><path d="M485 260H724" stroke="#d5ae76" stroke-width="5" opacity=".7"/><path d="M724 277V333" stroke="#ffc17b" stroke-width="2" stroke-dasharray="5 6" opacity=".65"/><path d="M735 260H817" stroke="#7b91a5" stroke-width="2" stroke-dasharray="6 6" opacity=".5"/></g>
-<!-- Colour-coded functional paths: offset around the chassis for legibility -->
-<g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-<path d="M150 170L150 186H267V171M267 171V191H90V213M90 320V345H220V324" stroke="#72d7f1" opacity=".85"/>
-<path d="M221 319L267 336V367M267 367H327L343 386H416M518 407H565L597 358H785L833 394" stroke="#f18f80" opacity=".9"/>
-<path d="M280 268H302M410 268H418M522 268H670" stroke="#ffc17b" stroke-width="3"/>
-<path d="M380 165V192H250V211M842 165V185H492V165M492 165V194H268V209" stroke="#bc9aff" stroke-dasharray="5 5" opacity=".75"/>
-<path d="M604 165V192H665V202M724 185V355" stroke="#8cd7ad" stroke-dasharray="5 6" opacity=".45"/>
-</g>
+<g id="routing" fill="none" stroke-linejoin="round" opacity=".72"></g>
 </svg>
 </div><div class="legend"><span style="--c:#72d7f1">Induction</span><span style="--c:#f18f80">Exhaust</span><span style="--c:#ffc17b">Drivetrain</span><span style="--c:#bc9aff">Control / NOS</span><span style="--c:#8cd7ad">Chassis</span></div><div class="controls">TAP PART TO INSPECT</div></section>
 <aside class="inspector" id="inspector"><div class="eyebrow">PART INSPECTOR <span id="insType">INDUCTION</span></div><div class="big"><img id="large" alt=""></div><div id="slot"></div><h2 id="name"></h2><p id="desc"></p><div class="table" id="stats"></div><div class="support"><h3>ENGINEERING CHECK</h3><p id="supportText"></p><div class="status"><span id="boostText"></span><div class="bar"><i id="bar"></i></div></div></div></aside>
@@ -109,6 +102,10 @@ export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
   const root = host.attachShadow({mode:'open'});
   root.innerHTML = template;
   const find = selector => root.querySelector(selector);
+  const {layout,label:driveLabel,lines}=powertrain(base,components);
+  find('#routing').innerHTML=lines.map(([path,color,width],i)=>
+    '<path d="'+path+'" stroke="'+color+'" stroke-width="'+width+'"'+(i===4?' stroke-dasharray="5 6"':'')+'/>').join('');
+  find('.mapTop b').textContent=driveLabel.toUpperCase();
   const buttons = new Map();
   const boost = Number(car.maximumBoost || 0);
   const limiter = car.engineering?.limitingHardware;
@@ -134,7 +131,8 @@ export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
     find('#insType').textContent = '';
     find('#name').textContent = isNos && (nos.factory || nos.legacy) ? nos.type+' NOS' :
       key==='turbo' && !boost ? 'Naturally aspirated' : spec.name;
-    find('#desc').textContent = desc;
+    find('#desc').textContent = key==='engine' ?
+      (base.engineModel || engine.name).split(' // ')[0]+' · '+configuration(base.engine)+' | '+driveLabel : desc;
     const stats = isNos ? [['Capacity',nos.equippedShots+' shots'],['Shot power',nos.equippedPowerHp+' hp'],['Status',nos.active?'Enabled':nos.usable?'Disabled':'Unavailable']] :
       key==='engine' ? [['Redline',engine.redlineRPM+' rpm'],['Output',car.powerKW+' kW']] :
       group==='air'||key==='ecu' ? [['Max boost',boost.toFixed(2)+' bar'],['Redline',engine.redlineRPM+' rpm']] :
@@ -161,6 +159,7 @@ export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
   function setupCalibration(){
     find('#stage').classList.add('cal');
     find('.heading h1').textContent='STAGE III  /  DIAGNOSTICS';
+    find('.heading p').textContent=base.shortName+' · '+driveLabel;
     notice=document.createElement('div');
     notice.id='notice';
     find('.diagram').appendChild(notice);
@@ -269,8 +268,7 @@ export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
     b.style.setProperty('--tone',tones[group]);
     const img=document.createElement('img');
     img.alt='';
-    const motor=({stockEngineEJ207:'ej207_gc8',stockEngine13BT:'13bt',stockEngine4AGE:'4age',stockEngine4G63T:'4g63t',stockEngineB16B:'b16b',stockEngineRB26DETT:'rb26dett'})[base.visual?.engineKey];
-    img.src=key==='engine' ? (motor?'assets/Engines/'+motor+'.png':'assets/Tuning/Categories/tuning_engine.png') :
+    img.src=key==='engine' ? engineCanvas(base.engine,level).toDataURL('image/png') :
       'assets/Tuning/Parts/'+(files[key]||key)+'_l'+level+(key==='turbo'&&!level?(base.maximumBoost?'_stock':'_na'):'')+'.png';
     const title=document.createElement('strong');
     title.textContent=label;
