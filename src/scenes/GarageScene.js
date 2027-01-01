@@ -3837,6 +3837,31 @@ export default class GarageScene extends Phaser.Scene {
       return;
     }
 
+    if (this.diagnosticsOpen) return;
+    const id = this.selectedCarId;
+    const state = (this.registry.get('carStates') || {})[id] || {};
+    this.diagnosticsOpen = true;
+    const previous = this.input.enabled;
+    this.input.enabled = false;
+    const restore = () => {
+      this.diagnosticsOpen = false;
+      if (this.input) this.input.enabled = previous;
+    };
+    const launch = () => {
+      if (!this.sys.isActive() || this.selectedCarId !== id) return;
+      this.startInstalledDyno();
+    };
+    import('../ui/Diagnostics.js?v=20270101-r831').then(({openDiagnostics}) => {
+      if (!this.sys.isActive() || this.selectedCarId !== id) return restore();
+      openDiagnostics(this, id, state, restore, launch);
+    }).catch(error => {
+      console.warn('Diagnostics unavailable', error);
+      restore();
+      launch();
+    });
+  }
+
+  startInstalledDyno() {
     this.registry.set('selectedCarId', this.selectedCarId);
     this.registry.set('workshopLocationId', DYNO_WAREHOUSE_ID);
     saveSessionState(this.registry);
@@ -3941,9 +3966,9 @@ export default class GarageScene extends Phaser.Scene {
       y: 291,
       w: 230,
       h: 44,
-      label: 'DYNO',
+      label: 'DIAGNOSTICS',
       labelAlign: 'right',
-      labelText: installed ? '<  DYNO' : '<  INSTALL DYNO',
+      labelText: installed ? '<  DIAGNOSTICS' : '<  INSTALL DYNO',
       onActivate: () => this.activateWarehouseDynoSpace(),
     });
 
@@ -3968,7 +3993,7 @@ export default class GarageScene extends Phaser.Scene {
     this.buildWarehouseDynoHotspot();
     this.refreshDynoButton = () => {
       const installed = Math.max(0, Number(this.registry.get('dynoFacilityTier') || 0)) >= 1;
-      this.warehouseDynoHotspot?.text?.setText(installed ? '<  DYNO' : '<  INSTALL DYNO');
+      this.warehouseDynoHotspot?.text?.setText(installed ? '<  DIAGNOSTICS' : '<  INSTALL DYNO');
     };
   }
 
