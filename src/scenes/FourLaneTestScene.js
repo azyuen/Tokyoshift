@@ -6,8 +6,8 @@ import { isOpenDriverBriefing, restoreDriverBriefingParts, getProDriverHelmetInd
 // Shared four-wide track: Arkon Den's free dev practice and the paid pro cup.
 // Only pro-cup results enter professional standings; no street race settlement.
 // Reuses production two-lane Vehicle/AI, car rendering and control systems.
-import RaceScene from './RaceScene.js?v=nos-review-1';
-import { hideNosExhaust } from '../vehicles/NosExhaustEffect.js?v=nos-review-1';
+import RaceScene from './RaceScene.js?v=nos-shot-styles-1';
+import { hideNosExhaust } from '../vehicles/NosExhaustEffect.js?v=nos-shot-styles-1';
 import CentralTokyoScene from './CentralTokyoScene.js?v=20261030-r741';
 import Vehicle from '../vehicles/Vehicle.js?v=20261026-r687';
 import DragRacingAI from '../ai/DragRacingAI.js?v=20261026-r687';
@@ -616,7 +616,8 @@ export default class FourLaneTestScene extends RaceScene {
         lane.scale,
         runner.paint,
         null,
-        runner.carState
+        runner.carState,
+        runner.vehicle.nitrous.powerHp
       );
     });
 

@@ -45,3 +45,26 @@ stock car, LBWK and hero car in two-lane and four-wide racing on target iOS
 hardware. Confirm fade, alignment and no residual image on results/exit. Review
 inferred outlets if particular models need more accurate source artwork.
 Release build/version/cache metadata should be advanced only when deploying.
+
+## Shot-level visual styles (follow-up to R830)
+The effect now reads the already-constructed live vehicle's nitrous power
+for the player, two-lane rival and each four-lane runner (Kids inherits the
+same path). The 35 / 50 / 75 hp workshop shots map to Level 1 / 2 / 3, with
+nearest-tier thresholds for nonstandard power. Zero power skips effect allocation.
+Professional shot-count caps do not change the flame unless NOS is prohibited.
+The existing factory 75 hp Liberty Walk configuration uses Level 3.
+
+| Shot | Relative length | Relative width | Animation |
+| --- | ---: | ---: | --- |
+| 35 hp | 75% | 85% | Gentle, restrained spark |
+| 50 hp | 100% | 100% | Exact R830 frames and envelope |
+| 75 hp | 135% | 120% | Stronger violet edges, turbulence, sparks and ignition |
+
+One shared 320 × 48 atlas (60 KiB raw RGBA) contains all 24 frames; each
+effect still uses one sprite per outlet, 10 Hz animation and 140 ms fade.
+An offline atlas pixel comparison confirmed the Level 2 frames match R830
+exactly. 48 targeted automated tests passed, including all nine shot/bottle
+combinations, factory / legacy NOS, pro caps and disabled NOS, per-level
+frame/scale checks, prior race/HUD/AI/cloud and save regressions.
+No changes to vehicle physics, purchases, or save schema. Physical older-iOS
+performance and live in-game visual testing remain to be done.
