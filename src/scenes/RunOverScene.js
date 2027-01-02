@@ -5,6 +5,8 @@ import {
   normaliseStarterCarId,
 } from '../state/GameState.js?v=20261011-r482';
 import { playMusic } from '../audio/MusicManager.js?v=20260922-r99';
+import { playMangaCutscene } from '../ui/MangaCutscene.js?v=20261024-r680';
+import { applyStoryDialogueTypography } from '../ui/StoryDialogueTypography.js?v=20261023-r658';
 
 const PIXEL_FONT = '"Silkscreen", monospace';
 const BODY_FONT = '"Rajdhani", monospace';
@@ -33,6 +35,9 @@ export default class RunOverScene extends Phaser.Scene {
 
     this.transitioning = false;
     this.runOverButtons = [];
+    this.choiceObjects = [];
+    this.stationActors = [];
+    this.stationChoiceActive = false;
     window.TOKYO_SHIFT_HIDE_SPLASH?.();
     playMusic('title');
 
@@ -41,42 +46,93 @@ export default class RunOverScene extends Phaser.Scene {
   }
 
   showStationChoice() {
-    const bg = this.add.image(780,420,'recoveryStation');
-    bg.setScale(Math.max(1560/bg.width,840/bg.height));
-    const place = (id,x,height) => {
+    const bg = this.add.image(780, 420, 'recoveryStation');
+    bg.setScale(Math.max(1560 / bg.width, 840 / bg.height));
+    const place = (id, x, height) => {
       const v = characters[id]?.visual;
       if (!v || !this.textures.exists(v.spriteKey)) return null;
-      const actor = this.add.image(x,739,v.spriteKey).setOrigin(.5,1);
-      actor.setScale(height/actor.height);
+      const actor = this.add.image(x, 739, v.spriteKey).setOrigin(.5, 1);
+      actor.setScale(height / actor.height);
+      this.stationActors.push(actor);
       return actor;
     };
-    place(this.registry.get('playerCharacterId') || 'renMizuno',985,405);
-    const daichi = place('daichiSakamoto',1265,435);
-    if (daichi) daichi.setAlpha(0);
-    this.stationChoiceActive = true;
-    this.cameras.main.fadeIn(900,0,0,0);
-    this.time.delayedCall(950,()=>{
-      if (daichi) this.tweens.add({targets:daichi,alpha:1,duration:650});
-      this.time.delayedCall(700,()=>{
-        this.choiceObjects = [];
-        const add = obj => { this.choiceObjects.push(obj); return obj; };
-        add(this.add.rectangle(780,630,1440,365,0x08111c,.96).setStrokeStyle(2,0x62e8c7));
-        add(this.add.text(90,470,'DAICHI SAKAMOTO',{fontFamily:PIXEL_FONT,fontSize:'16px',color:'#62e8c7'}));
-        add(this.add.text(90,515,"You raced hard! Maybe too hard… what's next?",{fontFamily:BODY_FONT,fontSize:'32px',color:'#f4fbff'}));
-        const cash=Math.max(0,Number(this.registry.get('cash'))||0);
-        const rate=({EASY:.25,STANDARD:.5,HARD:1})[this.registry.get('playerDifficulty')]??.5;
-        const choice=(y,label,fn)=>{
-          const box=add(this.add.rectangle(780,y,1260,62,0x0b302f).setStrokeStyle(2,0x62e8c7).setInteractive({useHandCursor:true}));
-          this.runOverButtons.push({box});
-          box.on('pointerdown',()=>{if(!this.transitioning)fn();});
-          add(this.add.text(780,y,label,{fontFamily:BODY_FONT,fontSize:'27px',color:'#f4fbff'}).setOrigin(.5));
-        };
-        choice(610,"Try and continue… let's see what happens",()=>this.restartNight());
-        add(this.add.text(780,654,'Stock starter car • One-off cash penalty: ¥'+Math.floor(cash*rate).toLocaleString()+' • No debt',{fontFamily:BODY_FONT,fontSize:'20px',color:'#a9c1cf'}).setOrigin(.5));
-        choice(710,"Let's end it here… and we can restart with a different life.",()=>this.retireCareer());
-        add(this.add.text(780,760,'Retirement preserves your final career record.',{fontFamily:BODY_FONT,fontSize:'20px',color:'#a9c1cf'}).setOrigin(.5));
+    place(this.registry.get('playerCharacterId') || 'renMizuno', 985, 405);
+    const daichi = place('daichiSakamoto', 1265, 435);
+    daichi?.setAlpha(0);
+    this.cameras.main.fadeIn(900, 0, 0, 0);
+    this.time.delayedCall(950, () => {
+      if (daichi) this.tweens.add({ targets: daichi, alpha: 1, duration: 650 });
+      this.time.delayedCall(700, () => {
+        this.playStationDialogue('backToZeroQuestion', [
+          "You raced hard! Maybe too hard… what's next?",
+        ], () => this.showChoicePopup(), 'NEXT');
       });
     });
+  }
+
+  // All three station conversations use the actual Career manga renderer.
+  // Hide the small establishing-shot sprites while it draws the full-size
+  // portraits, avoiding two copies of each character behind the white card.
+  playStationDialogue(id, lines, onComplete, finalActionLabel = 'CONTINUE') {
+    this.stationActors.forEach(actor => actor.setVisible(false));
+    const finish = () => {
+      this.stationActors.forEach(actor => actor.setVisible(true));
+      onComplete();
+    };
+    const result = playMangaCutscene(this, {
+      id, title: 'BACK TO ZERO', once: false,
+      characters: { left: '$PLAYER', right: 'daichiSakamoto' },
+      pages: lines.map(text => ({ speaker: 'right', text, leftPose: 'idle', rightPose: 'idle' })),
+      finalActionLabel,
+    }, { preloadPagePosesOnly: true, onComplete: finish });
+    if (!result.played) finish();
+  }
+
+  clearChoicePopup() {
+    this.choiceObjects.forEach(obj => obj.destroy());
+    this.choiceObjects = [];
+    this.runOverButtons = [];
+    this.stationChoiceActive = false;
+  }
+
+  showChoicePopup(confirmRetirement = false) {
+    this.clearChoicePopup();
+    this.stationChoiceActive = true;
+    const add = obj => { this.choiceObjects.push(obj); return obj; };
+    // Match the manga template's off-white paper, heavy black outline and
+    // neutral black action controls. Neither choice signals a preferred path.
+    add(this.add.rectangle(780, 420, 1560, 840, 0x000000, .32)
+      .setDepth(100).setInteractive());
+    add(this.add.rectangle(780, 679, 1060, 220, 0xfffcf1)
+      .setStrokeStyle(6, 0x111111).setDepth(101).setInteractive());
+    const choice = (y, label, fn) => {
+      const box = add(this.add.rectangle(780, y, 980, 68, 0x111111)
+        .setDepth(102).setInteractive({ useHandCursor: true }));
+      this.runOverButtons.push({ box });
+      const caption = add(this.add.text(780, y, label, {
+        fontFamily: BODY_FONT, fontSize: '22px', fontStyle: '700',
+        color: '#ffffff', align: 'center', wordWrap: { width: 930 },
+      }).setOrigin(.5).setDepth(103));
+      applyStoryDialogueTypography({ dialogue: caption, emphasis: true });
+      box.on('pointerover', () => box.setFillStyle(0x353535));
+      box.on('pointerout', () => box.setFillStyle(0x111111));
+      box.on('pointerdown', () => { if (!this.transitioning) fn(); });
+    };
+    if (confirmRetirement) {
+      choice(636, 'Yes, end this career', () => this.retireCareer());
+      choice(722, 'Go back', () => this.showChoicePopup());
+    } else {
+      choice(636, "Try and continue… let's see what happens", () => this.restartNight());
+      choice(722, "Let's end it here… and we can restart with a different life.", () => this.showChoicePopup(true));
+    }
+  }
+
+  showSaveFailure() {
+    // Keep the options live so a player can retry the failed transaction.
+    const message = this.add.text(780, 808, 'SAVE FAILED — FREE DEVICE STORAGE AND RETRY', {
+      fontFamily: BODY_FONT, fontSize: '15px', color: '#ff8faf', backgroundColor: '#111111',
+    }).setOrigin(.5).setDepth(104);
+    this.choiceObjects.push(message);
   }
 
   setTransitioning(label = '') {
@@ -125,9 +181,7 @@ export default class RunOverScene extends Phaser.Scene {
         gameOver: false, meetStranded: false,
       });
     } catch (error) {
-      this.add.text(780, 760, 'SAVE FAILED — FREE DEVICE STORAGE AND RETRY', {
-        fontFamily: BODY_FONT, fontSize: '15px', color: '#ff8faf',
-      }).setOrigin(0.5);
+      this.showSaveFailure();
       return;
     }
     this.registry.set('pendingPinkSlipResult', null);
@@ -136,26 +190,7 @@ export default class RunOverScene extends Phaser.Scene {
 
   playStationEnding(retired) {
     if (!this.setTransitioning()) return;
-    if (this.stationChoiceActive) {
-      this.choiceObjects?.forEach(obj=>obj.destroy());
-      this.stationChoiceActive=false;
-    } else {
-    this.children.removeAll(true);
-    const bg = this.add.image(780, 420, 'recoveryStation');
-    bg.setScale(Math.max(1560 / bg.width, 840 / bg.height));
-    const place = (id, x, height) => {
-      const v = characters[id]?.visual;
-      if (!v || !this.textures.exists(v.spriteKey)) return null;
-      const actor = this.add.image(x, 739, v.spriteKey).setOrigin(0.5, 1);
-      actor.setScale(height / actor.height);
-      return actor;
-    };
-    place(this.registry.get('playerCharacterId') || 'renMizuno', 985, 405);
-    const daichi = place('daichiSakamoto', 1265, 435);
-    if (daichi) { daichi.setAlpha(0); this.tweens.add({targets: daichi, alpha: 1, duration: 850}); }
-    }
-    this.add.rectangle(780, 690, 1440, 250, 0x08111c, .94).setStrokeStyle(2, 0x62e8c7);
-    this.add.text(90, 580, 'DAICHI SAKAMOTO', {fontFamily: PIXEL_FONT, fontSize:'16px', color:'#62e8c7'});
+    this.clearChoicePopup();
     const lines = retired ? [
       "Well... I guess all good things come to an end.",
       "We had some pretty good times, didn't we?",
@@ -167,25 +202,19 @@ export default class RunOverScene extends Phaser.Scene {
       "Guess we can keep on racing!",
       "Come on. We've still got unfinished business."
     ];
-    const dialogue = this.add.text(90, 625, lines[0], {fontFamily: BODY_FONT, fontSize:'30px', color:'#f4fbff', wordWrap:{width:1300}});
-    let index = 0, done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      this.cameras.main.fadeOut(500,0,0,0);
+    this.playStationDialogue(retired ? 'backToZeroRetire' : 'backToZeroContinue', lines, () => {
+      this.cameras.main.fadeOut(500, 0, 0, 0);
       this.time.delayedCall(550, () => {
         this.transitioning = false;
-        if (retired) { this.children.removeAll(true); this.cameras.main.resetFX(); this.showCareerStats(); }
-        else this.reloadApp({label:'BACK TO ZERO',internal:true,forceGarage:true});
+        if (retired) {
+          this.children.removeAll(true);
+          this.cameras.main.resetFX();
+          this.showCareerStats();
+        } else {
+          this.reloadApp({ label: 'BACK TO ZERO', internal: true, forceGarage: true });
+        }
       });
-    };
-    const button = (x,label,fn) => {
-      this.add.rectangle(x, 775, 200, 54, 0x0b302f).setStrokeStyle(2,0x62e8c7).setInteractive({useHandCursor:true}).on('pointerdown',fn);
-      this.add.text(x,775,label,{fontFamily:PIXEL_FONT,fontSize:'12px',color:'#f4fbff'}).setOrigin(.5);
-    };
-    button(1400,'NEXT >',()=>{if (!done && ++index < lines.length) dialogue.setText(lines[index]); else finish();});
-    button(160,'SKIP',finish);
-    this.cameras.main.resetFX();
+    });
   }
 
   showCareerStats() {
@@ -219,13 +248,10 @@ export default class RunOverScene extends Phaser.Scene {
 
   retireCareer() {
     if (this.transitioning || this.registry.get('careerRetired')) return;
-    if (!window.confirm('Retire this career permanently? Your driver and statistics will be preserved.')) return;
     try {
       saveProTransaction(this.registry, { careerRetired: true, gameOver: true });
     } catch (error) {
-      this.add.text(780, 760, 'SAVE FAILED — FREE DEVICE STORAGE AND RETRY', {
-        fontFamily: BODY_FONT, fontSize: '15px', color: '#ff8faf',
-      }).setOrigin(0.5);
+      this.showSaveFailure();
       return;
     }
     this.playStationEnding(true);
