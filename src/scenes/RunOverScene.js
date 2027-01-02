@@ -1,5 +1,4 @@
 import { characters, getCharacterAssetUrl } from '../data/characters.js?v=20261024-r680';
-import { cars } from '../data/cars.js?v=20261026-r687';
 import {
   createStarterCarState,
   saveProTransaction,
@@ -38,104 +37,46 @@ export default class RunOverScene extends Phaser.Scene {
     playMusic('title');
 
     if (this.registry.get('careerRetired')) { this.showCareerStats(); return; }
-    const firstName = String(this.registry.get('firstName') || '').trim();
-    const lastName = String(this.registry.get('lastName') || '').trim();
-    const driverName = [firstName, lastName].filter(Boolean).join(' ') || 'DRIVER';
-    const starterCarId = normaliseStarterCarId(this.registry.get('starterCarId'));
-    const starter = cars[starterCarId] || cars.ae86;
-    const cash = Math.max(0, Number(this.registry.get('cash')) || 0);
-    const rate = ({ EASY: 0.25, STANDARD: 0.5, HARD: 1 })[this.registry.get('playerDifficulty')] ?? 0.5;
-    const penalty = Math.floor(cash * rate);
-    const retired = Boolean(this.registry.get('careerRetired'));
-    const wins = Number(this.registry.get('wins') || 0);
-    const losses = Number(this.registry.get('losses') || 0);
+    this.showStationChoice();
+  }
 
-    this.add.rectangle(780, 420, 1560, 840, 0x03060c);
-    this.add.rectangle(780, 420, 1080, 620, 0x08111c, 0.99)
-      .setStrokeStyle(3, 0xff5f93, 0.92);
-
-    this.add.text(780, 170, retired ? 'CAREER RETIRED' : 'BACK TO ZERO', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '28px',
-      color: '#ff8faf',
-    }).setOrigin(0.5);
-
-    this.add.text(780, 238, 'YOUR LAST CAR IS GONE', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '12px',
-      color: '#f4fbff',
-    }).setOrigin(0.5);
-
-    this.add.text(780, 294, driverName.toUpperCase() + '  //  ' + wins + ' W  ' + losses + ' L', {
-      fontFamily: BODY_FONT,
-      fontSize: '13px',
-      color: '#a9c1cf',
-      fontStyle: '600',
-    }).setOrigin(0.5);
-
-    this.add.text(
-      780,
-      360,
-      retired ? 'Your career has ended. Your driver and career record are preserved.' : 'An anonymous friend offers you a second chance: a stock ' + starter.shortName + '.\n' +
-        'One-off cash penalty: ¥' + penalty.toLocaleString() + ' (' + Math.round(rate * 100) + '%). No debt. Your career progress stays intact.',
-      {
-        fontFamily: BODY_FONT,
-        fontSize: '13px',
-        color: '#c8d8e1',
-        align: 'center',
-        wordWrap: { width: 820 },
-        lineSpacing: 6,
-      }
-    ).setOrigin(0.5);
-
-    const addButton = (y, label, stroke, onPress, enabled = true) => {
-      const box = this.add.rectangle(780, y, 520, 54, enabled ? 0x0c1825 : 0x12161c, 1)
-        .setStrokeStyle(2, enabled ? stroke : 0x46515b, enabled ? 0.95 : 0.65);
-      const text = this.add.text(780, y, label, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '9px',
-        color: enabled ? '#f2fbff' : '#697984',
-      }).setOrigin(0.5);
-
-      if (enabled) {
-        box.setInteractive({ useHandCursor: true });
-        box.on('pointerdown', () => {
-          if (this.transitioning) return;
-          onPress();
-        });
-      }
-      const button = { box, text };
-      this.runOverButtons.push(button);
-      return button;
+  showStationChoice() {
+    const bg = this.add.image(780,420,'recoveryStation');
+    bg.setScale(Math.max(1560/bg.width,840/bg.height));
+    const place = (id,x,height) => {
+      const v = characters[id]?.visual;
+      if (!v || !this.textures.exists(v.spriteKey)) return null;
+      const actor = this.add.image(x,739,v.spriteKey).setOrigin(.5,1);
+      actor.setScale(height/actor.height);
+      return actor;
     };
-
-    addButton(
-      500,
-      'ACCEPT ANGEL OFFER // ' + starter.shortName,
-      0x62e8c7,
-      () => this.restartNight(), !retired
-    );
-
-    addButton(
-      574,
-      retired ? 'DRIVER PROFILES' : 'RETIRE // END CAREER',
-      0x45d7ff,
-      () => retired ? this.openDriverProfiles() : this.retireCareer()
-    );
-
-    addButton(
-      648,
-      'RETURN TO DRIVER PROFILES',
-      0x45d7ff,
-      () => this.openDriverProfiles()
-    );
-
-    this.add.text(780, 718, 'No future winnings deductions. Your existing career is preserved.', {
-      fontFamily: BODY_FONT,
-      fontSize: '11px',
-      color: '#7f98a7',
-      align: 'center',
-    }).setOrigin(0.5);
+    place(this.registry.get('playerCharacterId') || 'renMizuno',985,405);
+    const daichi = place('daichiSakamoto',1265,435);
+    if (daichi) daichi.setAlpha(0);
+    this.stationChoiceActive = true;
+    this.cameras.main.fadeIn(900,0,0,0);
+    this.time.delayedCall(950,()=>{
+      if (daichi) this.tweens.add({targets:daichi,alpha:1,duration:650});
+      this.time.delayedCall(700,()=>{
+        this.choiceObjects = [];
+        const add = obj => { this.choiceObjects.push(obj); return obj; };
+        add(this.add.rectangle(780,630,1440,365,0x08111c,.96).setStrokeStyle(2,0x62e8c7));
+        add(this.add.text(90,470,'DAICHI SAKAMOTO',{fontFamily:PIXEL_FONT,fontSize:'16px',color:'#62e8c7'}));
+        add(this.add.text(90,515,"You raced hard! Maybe too hard… what's next?",{fontFamily:BODY_FONT,fontSize:'32px',color:'#f4fbff'}));
+        const cash=Math.max(0,Number(this.registry.get('cash'))||0);
+        const rate=({EASY:.25,STANDARD:.5,HARD:1})[this.registry.get('playerDifficulty')]??.5;
+        const choice=(y,label,fn)=>{
+          const box=add(this.add.rectangle(780,y,1260,62,0x0b302f).setStrokeStyle(2,0x62e8c7).setInteractive({useHandCursor:true}));
+          this.runOverButtons.push({box});
+          box.on('pointerdown',()=>{if(!this.transitioning)fn();});
+          add(this.add.text(780,y,label,{fontFamily:BODY_FONT,fontSize:'27px',color:'#f4fbff'}).setOrigin(.5));
+        };
+        choice(610,"Try and continue… let's see what happens",()=>this.restartNight());
+        add(this.add.text(780,654,'Stock starter car • One-off cash penalty: ¥'+Math.floor(cash*rate).toLocaleString()+' • No debt',{fontFamily:BODY_FONT,fontSize:'20px',color:'#a9c1cf'}).setOrigin(.5));
+        choice(710,"Let's end it here… and we can restart with a different life.",()=>this.retireCareer());
+        add(this.add.text(780,760,'Retirement preserves your final career record.',{fontFamily:BODY_FONT,fontSize:'20px',color:'#a9c1cf'}).setOrigin(.5));
+      });
+    });
   }
 
   setTransitioning(label = '') {
@@ -195,6 +136,10 @@ export default class RunOverScene extends Phaser.Scene {
 
   playStationEnding(retired) {
     if (!this.setTransitioning()) return;
+    if (this.stationChoiceActive) {
+      this.choiceObjects?.forEach(obj=>obj.destroy());
+      this.stationChoiceActive=false;
+    } else {
     this.children.removeAll(true);
     const bg = this.add.image(780, 420, 'recoveryStation');
     bg.setScale(Math.max(1560 / bg.width, 840 / bg.height));
@@ -208,6 +153,7 @@ export default class RunOverScene extends Phaser.Scene {
     place(this.registry.get('playerCharacterId') || 'renMizuno', 985, 405);
     const daichi = place('daichiSakamoto', 1265, 435);
     if (daichi) { daichi.setAlpha(0); this.tweens.add({targets: daichi, alpha: 1, duration: 850}); }
+    }
     this.add.rectangle(780, 690, 1440, 250, 0x08111c, .94).setStrokeStyle(2, 0x62e8c7);
     this.add.text(90, 580, 'DAICHI SAKAMOTO', {fontFamily: PIXEL_FONT, fontSize:'16px', color:'#62e8c7'});
     const lines = retired ? [
@@ -239,7 +185,7 @@ export default class RunOverScene extends Phaser.Scene {
     };
     button(1400,'NEXT >',()=>{if (!done && ++index < lines.length) dialogue.setText(lines[index]); else finish();});
     button(160,'SKIP',finish);
-    this.cameras.main.fadeIn(700,0,0,0);
+    this.cameras.main.resetFX();
   }
 
   showCareerStats() {
