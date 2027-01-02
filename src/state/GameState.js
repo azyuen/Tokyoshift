@@ -275,6 +275,7 @@ export function createDefaultGameState(options = {}) {
     raceReturnScene: 'MeetScene',
     selectedRaceMeetOffer: null,
     meetStranded: false,
+    careerRetired: false,
     gameOver: false,
   };
 }
@@ -1825,7 +1826,8 @@ export function normaliseState(input = {}) {
       ? input.selectedRaceMeetOffer
       : null,
     meetStranded: Boolean(input.meetStranded && owned.length > 0),
-    gameOver: Boolean(input.gameOver || (owned.length === 0 && !openingPending)),
+    careerRetired: Boolean(input.careerRetired),
+    gameOver: Boolean(input.careerRetired || input.gameOver || (owned.length === 0 && !openingPending)),
   };
 }
 
@@ -2053,6 +2055,7 @@ export function snapshotRegistry(registry) {
     raceReturnScene: registry.get('raceReturnScene') || 'MeetScene',
     selectedRaceMeetOffer: registry.get('selectedRaceMeetOffer') || null,
     meetStranded: Boolean(registry.get('meetStranded')),
+    careerRetired: Boolean(registry.get('careerRetired')),
     gameOver: registry.get('gameOver') || false,
   });
 }
