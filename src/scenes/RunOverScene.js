@@ -1,11 +1,8 @@
 import { cars } from '../data/cars.js?v=20261026-r687';
 import {
-  applyStateToRegistry,
-  beginNewProfile,
-  createFreshRunStateFromRegistry,
-  getActiveProfileIndex,
+  createStarterCarState,
+  saveProTransaction,
   normaliseStarterCarId,
-  saveSessionState,
 } from '../state/GameState.js?v=20261011-r482';
 import { playMusic } from '../audio/MusicManager.js?v=20260922-r99';
 
@@ -28,6 +25,7 @@ export default class RunOverScene extends Phaser.Scene {
 
     this.transitioning = false;
     this.runOverButtons = [];
+    window.TOKYO_SHIFT_HIDE_SPLASH?.();
     playMusic('title');
 
     const firstName = String(this.registry.get('firstName') || '').trim();
@@ -35,6 +33,10 @@ export default class RunOverScene extends Phaser.Scene {
     const driverName = [firstName, lastName].filter(Boolean).join(' ') || 'DRIVER';
     const starterCarId = normaliseStarterCarId(this.registry.get('starterCarId'));
     const starter = cars[starterCarId] || cars.ae86;
+    const cash = Math.max(0, Number(this.registry.get('cash')) || 0);
+    const rate = ({ EASY: 0.25, STANDARD: 0.5, HARD: 1 })[this.registry.get('playerDifficulty')] ?? 0.5;
+    const penalty = Math.floor(cash * rate);
+    const retired = Boolean(this.registry.get('careerRetired'));
     const wins = Number(this.registry.get('wins') || 0);
     const losses = Number(this.registry.get('losses') || 0);
 
@@ -42,7 +44,7 @@ export default class RunOverScene extends Phaser.Scene {
     this.add.rectangle(780, 420, 1080, 620, 0x08111c, 0.99)
       .setStrokeStyle(3, 0xff5f93, 0.92);
 
-    this.add.text(780, 170, 'RUN OVER', {
+    this.add.text(780, 170, retired ? 'CAREER RETIRED' : 'BACK TO ZERO', {
       fontFamily: PIXEL_FONT,
       fontSize: '28px',
       color: '#ff8faf',
@@ -64,8 +66,8 @@ export default class RunOverScene extends Phaser.Scene {
     this.add.text(
       780,
       360,
-      'Pink slips still have teeth. The loss has already been autosaved. Start the night again with ' +
-        'the same driver and your chosen ' + starter.shortName + ', switch profiles, or begin with a new driver.',
+      retired ? 'Your career has ended. Your driver and career record are preserved.' : 'An anonymous friend offers you a second chance: a stock ' + starter.shortName + '.\n' +
+        'One-off cash penalty: ¥' + penalty.toLocaleString() + ' (' + Math.round(rate * 100) + '%). No debt. Your career progress stays intact.',
       {
         fontFamily: BODY_FONT,
         fontSize: '13px',
@@ -99,26 +101,26 @@ export default class RunOverScene extends Phaser.Scene {
 
     addButton(
       500,
-      'RESTART NIGHT // SAME DRIVER + ' + starter.shortName,
+      'ACCEPT ANGEL OFFER // ' + starter.shortName,
       0x62e8c7,
-      () => this.restartNight()
+      () => this.restartNight(), !retired
     );
 
     addButton(
       574,
-      'DRIVER PROFILES',
+      retired ? 'DRIVER PROFILES' : 'RETIRE // END CAREER',
       0x45d7ff,
-      () => this.openDriverProfiles()
+      () => retired ? this.openDriverProfiles() : this.retireCareer()
     );
 
     addButton(
       648,
-      'NEW DRIVER // RESET THIS SLOT',
-      0xff5f93,
-      () => this.startNewDriver()
+      'RETURN TO DRIVER PROFILES',
+      0x45d7ff,
+      () => this.openDriverProfiles()
     );
 
-    this.add.text(780, 718, 'Restart Night resets this run but keeps your name, character and starter choice.', {
+    this.add.text(780, 718, 'No future winnings deductions. Your existing career is preserved.', {
       fontFamily: BODY_FONT,
       fontSize: '11px',
       color: '#7f98a7',
@@ -158,17 +160,27 @@ export default class RunOverScene extends Phaser.Scene {
   }
 
   restartNight() {
-    const fresh = createFreshRunStateFromRegistry(this.registry);
-    applyStateToRegistry(this.registry, fresh);
-    saveSessionState(this.registry);
-
-    // Reload through BootScene instead of crossing directly out of the
-    // game-over scene. This clears any stale race/cutscene input state.
-    this.reloadApp({
-      label: 'RESTARTING NIGHT',
-      internal: true,
-      forceGarage: true,
-    });
+    if (this.transitioning || this.registry.get('careerRetired') || !this.registry.get('gameOver')) return;
+    const id = normaliseStarterCarId(this.registry.get('starterCarId'));
+    const cash = Math.max(0, Number(this.registry.get('cash')) || 0);
+    const rate = ({ EASY: 0.25, STANDARD: 0.5, HARD: 1 })[this.registry.get('playerDifficulty')] ?? 0.5;
+    try {
+      saveProTransaction(this.registry, {
+        cash: cash - Math.floor(cash * rate),
+        ownedCarIds: [id],
+        carStates: { [id]: createStarterCarState(id) },
+        carGarageLocations: { [id]: this.registry.get('workshopLocationId') || 'shinonomeWorkshop' },
+        selectedCarId: id, preferredCarId: id,
+        gameOver: false, meetStranded: false,
+      });
+    } catch (error) {
+      this.add.text(780, 760, 'SAVE FAILED — FREE DEVICE STORAGE AND RETRY', {
+        fontFamily: BODY_FONT, fontSize: '15px', color: '#ff8faf',
+      }).setOrigin(0.5);
+      return;
+    }
+    this.registry.set('pendingPinkSlipResult', null);
+    this.reloadApp({ label: 'BACK TO ZERO', internal: true, forceGarage: true });
   }
 
   openDriverProfiles() {
@@ -181,14 +193,17 @@ export default class RunOverScene extends Phaser.Scene {
     });
   }
 
-  startNewDriver() {
-    // Reset only the active slot, preserve the user's other profiles, then use
-    // an internal reload so BootScene goes straight to CharacterSelectScene.
-    beginNewProfile(getActiveProfileIndex());
-    this.reloadApp({
-      label: 'CREATING DRIVER',
-      internal: true,
-      forceGarage: false,
-    });
+  retireCareer() {
+    if (this.transitioning || this.registry.get('careerRetired')) return;
+    if (!window.confirm('Retire this career permanently? Your driver and statistics will be preserved.')) return;
+    try {
+      saveProTransaction(this.registry, { careerRetired: true, gameOver: true });
+    } catch (error) {
+      this.add.text(780, 760, 'SAVE FAILED — FREE DEVICE STORAGE AND RETRY', {
+        fontFamily: BODY_FONT, fontSize: '15px', color: '#ff8faf',
+      }).setOrigin(0.5);
+      return;
+    }
+    this.openDriverProfiles();
   }
 }
