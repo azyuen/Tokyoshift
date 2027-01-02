@@ -5,7 +5,7 @@ import {
   normaliseStarterCarId,
 } from '../state/GameState.js?v=20261011-r482';
 import { playMusic } from '../audio/MusicManager.js?v=20260922-r99';
-import { playMangaCutscene } from '../ui/MangaCutscene.js?v=20261024-r680';
+import { playMangaCutscene } from '../ui/MangaCutscene.js?v=20270102-r838';
 import { applyStoryDialogueTypography } from '../ui/StoryDialogueTypography.js?v=20261023-r658';
 
 const PIXEL_FONT = '"Silkscreen", monospace';
@@ -52,16 +52,37 @@ export default class RunOverScene extends Phaser.Scene {
       const v = characters[id]?.visual;
       if (!v || !this.textures.exists(v.spriteKey)) return null;
       const actor = this.add.image(x, 739, v.spriteKey).setOrigin(.5, 1);
-      actor.setScale(height / actor.height);
-      this.stationActors.push(actor);
-      return actor;
+      // Measure opaque artwork rather than transparent canvas padding.
+      let bounds = { left: 0, right: actor.width, top: 0, bottom: actor.height };
+      try {
+        const source = this.textures.get(v.spriteKey).getSourceImage();
+        const canvas = document.createElement('canvas');
+        canvas.width = source.width; canvas.height = source.height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(source, 0, 0);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let left = canvas.width, right = 0, top = canvas.height, bottom = 0;
+        for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+          if (pixels[(y * canvas.width + x) * 4 + 3] > 64) {
+            left = Math.min(left,x); right = Math.max(right,x+1);
+            top = Math.min(top,y); bottom = Math.max(bottom,y+1);
+          }
+        }
+        if (bottom > top && right > left) bounds = {left,right,top,bottom};
+      } catch (error) { /* retain full-frame geometry if pixels are unavailable */ }
+      actor.setOrigin((bounds.left+bounds.right)/(2*actor.width), bounds.bottom/actor.height);
+      actor.setScale(height / (bounds.bottom-bounds.top));
+      const shadows = [this.add.ellipse(x,739,112,24,0x090c15,.13),
+        this.add.ellipse(x,739,83,15,0x090c15,.19)];
+      this.stationActors.push(...shadows, actor);
+      return [ ...shadows, actor ];
     };
-    place(this.registry.get('playerCharacterId') || 'renMizuno', 985, 405);
-    const daichi = place('daichiSakamoto', 1265, 435);
-    daichi?.setAlpha(0);
+    place(this.registry.get('playerCharacterId') || 'renMizuno', 985, 430);
+    const daichi = place('daichiSakamoto', 1265, 430);
+    daichi?.forEach(obj => { obj.stationAlpha = obj.alpha; obj.setAlpha(0); });
     this.cameras.main.fadeIn(900, 0, 0, 0);
     this.time.delayedCall(950, () => {
-      if (daichi) this.tweens.add({ targets: daichi, alpha: 1, duration: 650 });
+      if (daichi) daichi.forEach(obj => this.tweens.add({ targets: obj, alpha: obj.stationAlpha, duration: 650 }));
       this.time.delayedCall(700, () => {
         this.playStationDialogue('backToZeroQuestion', [
           "You raced hard! Maybe too hard… what's next?",
@@ -74,9 +95,9 @@ export default class RunOverScene extends Phaser.Scene {
   // Hide the small establishing-shot sprites while it draws the full-size
   // portraits, avoiding two copies of each character behind the white card.
   playStationDialogue(id, lines, onComplete, finalActionLabel = 'CONTINUE') {
-    this.stationActors.forEach(actor => actor.setVisible(false));
+    this.stationActors.forEach(actor => actor.setDepth(915));
     const finish = () => {
-      this.stationActors.forEach(actor => actor.setVisible(true));
+      this.stationActors.forEach(actor => actor.setDepth(0));
       onComplete();
     };
     const result = playMangaCutscene(this, {
@@ -84,7 +105,7 @@ export default class RunOverScene extends Phaser.Scene {
       characters: { left: '$PLAYER', right: 'daichiSakamoto' },
       pages: lines.map(text => ({ speaker: 'right', text, leftPose: 'idle', rightPose: 'idle' })),
       finalActionLabel,
-    }, { preloadPagePosesOnly: true, onComplete: finish });
+    }, { externalStationActors: true, preloadPagePosesOnly: true, onComplete: finish });
     if (!result.played) finish();
   }
 
