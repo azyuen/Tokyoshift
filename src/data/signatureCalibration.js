@@ -1,4 +1,4 @@
-import { applyStage3Calibration, normaliseStage3Calibration, getStage3CalibrationEligibility } from './stage3Calibration.js?v=20261026-r687';
+import { applyStage3Calibration, normaliseStage3Calibration, getStage3CalibrationEligibility } from './stage3Calibration.js?v=20270102-r841';
 import { getNosEquipment } from './nosEquipment.js';
 
 export function signature(car) {

@@ -1,10 +1,10 @@
 import {signature, currentTune, bounded, channels} from '../data/signatureCalibration.js';
 import {heroArt} from './HeroArt.js';
-import {specialistArt,pipeLayers} from './SpecialistArt.js?v=20270102-r840';
+import {specialistArt,pipeLayers} from './SpecialistArt.js?v=20270102-r841';
 import {engineCanvas,engineSpriteURL} from './EngineArt.js?v=20270102-r835';
 import {powertrain} from './PowertrainLayout.js?v=20270102-r834';
 import { cars } from '../data/cars.js?v=20261026-r687';
-import { buildDynoCar, getDynoPoint } from '../data/dyno.js?v=20261011-r479';
+import { buildDynoCar, getDynoPoint } from '../data/dyno.js?v=20270102-r841';
 import { getEngineTuning, ENGINE_TUNING_PARTS } from '../data/tuning.js?v=20261026-r687';
 import { getDrivetrainTuning, getChassisTuning, getExhaustNosTuning,
   DRIVETRAIN_TUNING_PARTS, CHASSIS_TUNING_PARTS, EXHAUST_NOS_TUNING_PARTS } from '../data/secondaryTuning.js?v=20261026-r687';

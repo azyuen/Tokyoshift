@@ -3,7 +3,7 @@ import { cars } from './cars.js?v=20261026-r687';
 import { engines } from './engines.js?v=20261026-r687';
 import { applyEngineTuning } from './tuning.js?v=20261026-r687';
 import { applySecondaryTuning } from './secondaryTuning.js?v=20261026-r687';
-import { applyStage3Calibration } from './stage3Calibration.js?v=20261026-r687';
+import { applyStage3Calibration } from './stage3Calibration.js?v=20270102-r841';
 
 const clone = value => JSON.parse(JSON.stringify(value || {}));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));

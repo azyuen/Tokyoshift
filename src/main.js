@@ -77,7 +77,7 @@ async function startTokyoShift() {
     const CrewScene = makeDeferredScene('CrewScene',
       '../scenes/CrewScene.js?v=20261026-r687');
     const DynoScene = makeDeferredScene('DynoScene',
-      '../scenes/DynoScene.js?v=20270102-r840');
+      '../scenes/DynoScene.js?v=20270102-r841');
     const CentralTokyoScene = makeDeferredScene('CentralTokyoScene',
       '../scenes/CentralTokyoScene.js?v=20261228-r820');
     const OshiageScene = makeDeferredScene('OshiageScene',
@@ -85,8 +85,8 @@ async function startTokyoShift() {
     const MeetScene = makeDeferredScene('MeetScene',
       '../scenes/MeetScene.js?v=20261231-r828');
     const RaceScene = makeDeferredScene('RaceScene',
-      '../scenes/RaceScene.js?v=nos-review-1');
-    const KidsRaceScene = makeDeferredScene('KidsRaceScene', '../scenes/KidsRaceScene.js?v=nos-review-1');
+      '../scenes/RaceScene.js?v=20270102-r841');
+    const KidsRaceScene = makeDeferredScene('KidsRaceScene', '../scenes/KidsRaceScene.js?v=20270102-r841');
     const DevVaultStoryScene = makeDeferredScene('DevVaultStoryScene',
       '../scenes/DevVaultStoryScene.js?v=20261026-r687');
     const FourLaneTestScene = makeDeferredScene('FourLaneTestScene',

@@ -14,14 +14,14 @@ import {
   buildDynoCar,
   getDynoPoint,
   analyseDynoRun,
-} from '../data/dyno.js?v=20261011-r479';
+} from '../data/dyno.js?v=20270102-r841';
 import { createOfficialDynoReading } from '../data/carRatings.js?v=20261004-r325';
 import {
   normaliseStage3Calibration,
   describeStage3Calibration,
   findMatchingStage3Preset,
   normaliseStage3PresetName,
-} from '../data/stage3Calibration.js?v=20261026-r687';
+} from '../data/stage3Calibration.js?v=20270102-r841';
 import {
   getCarBodyScaleForWidth,
   getCarPaintColor,
@@ -721,7 +721,7 @@ export default class DynoScene extends Phaser.Scene {
         input.enabled = false;
         const restore = () => { input.enabled = true; };
         try {
-          const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r840');
+          const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r841');
           if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
             restore();
             return;
@@ -1130,7 +1130,7 @@ export default class DynoScene extends Phaser.Scene {
     input.enabled = false;
     const restore = () => { input.enabled = true; };
     try {
-      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r840');
+      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r841');
       if (!this.sys.isActive() || this.dynoUiMode !== 'stage3Tuning') return restore();
       openDiagnostics(this, this.carId, this.carState, restore, true);
     } catch (error) {
