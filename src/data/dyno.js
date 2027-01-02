@@ -1,3 +1,4 @@
+import {signature, signatureBuild} from './signatureCalibration.js';
 import { cars } from './cars.js?v=20261026-r687';
 import { engines } from './engines.js?v=20261026-r687';
 import { applyEngineTuning } from './tuning.js?v=20261026-r687';
@@ -93,6 +94,10 @@ export function buildDynoCar(carId, state = {}) {
   const baseEngine = engines[baseCar.engine];
   if (!baseEngine) return null;
 
+  if(signature(baseCar)){
+    const build=signatureBuild(clone(baseCar),clone(baseEngine),state);
+    return {...build,calibrationEligibility:build.eligibility,installedSpecialistTuning:[]};
+  }
   const engineBuild = applyEngineTuning(clone(baseCar), clone(baseEngine), state);
   // Secondary tuning already includes the regional tuner-house refinement.
   const secondaryBuild = applySecondaryTuning(engineBuild.car, engineBuild.engine, state);

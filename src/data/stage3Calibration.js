@@ -67,14 +67,14 @@ export function describeStage3Calibration(input = {}) {
   };
 }
 
-export function applyStage3Calibration(carConfig = {}, engineConfig = {}, state = {}) {
+export function applyStage3Calibration(carConfig = {}, engineConfig = {}, state = {}, allowed = null) {
   const car = clone(carConfig);
   const engine = clone(engineConfig);
   car.gearRatios = [...(carConfig.gearRatios || [])];
   engine.torqueCurve = (engineConfig.torqueCurve || []).map(point => [...point]);
 
   const requested = normaliseStage3Calibration(state);
-  const eligibility = getStage3CalibrationEligibility(state);
+  const eligibility = allowed || getStage3CalibrationEligibility(state);
   const tune = {
     ecuBias: eligibility.ecuBias ? requested.ecuBias : 0,
     boostBias: eligibility.boostBias ? requested.boostBias : 0,

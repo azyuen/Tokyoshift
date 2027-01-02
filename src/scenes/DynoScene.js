@@ -1,3 +1,4 @@
+import {signature, currentTune, bounded, channels} from '../data/signatureCalibration.js';
 import TouchControls from '../input/TouchControls.js?v=20261010-r462';
 import RaceHUD from '../ui/RaceHUD.js?v=20261231-r826';
 import EngineAudioSystem from '../audio/EngineAudioSystem.js?v=20260930-r300';
@@ -17,7 +18,6 @@ import {
 import { createOfficialDynoReading } from '../data/carRatings.js?v=20261004-r325';
 import {
   normaliseStage3Calibration,
-  getStage3CalibrationEligibility,
   describeStage3Calibration,
   findMatchingStage3Preset,
   normaliseStage3PresetName,
@@ -1110,7 +1110,7 @@ export default class DynoScene extends Phaser.Scene {
     this.dynoUiMode = 'stage3Tuning';
     this.dynoRunMode = 'power';
     this.stage3Part = 'ecu';
-    this.stage3PendingTune = normaliseStage3Calibration(this.carState || {});
+    this.stage3PendingTune = currentTune(cars[this.carId],this.carState || {});
     this.stage3StatusMessage = '';
     this.setHeaderContext('STAGE III // TUNING CONSOLE');
 
@@ -1155,7 +1155,6 @@ export default class DynoScene extends Phaser.Scene {
     const panelY = 196;
     const panelW = 570;
     const panelH = 248;
-    const eligibility = getStage3CalibrationEligibility(this.carState || {});
     const tune = normaliseStage3Calibration(this.stage3PendingTune || {});
     const powerRuns = this.getDynoGraphSlots('power');
 
@@ -1246,20 +1245,21 @@ export default class DynoScene extends Phaser.Scene {
 
     const carStates = { ...(this.registry.get('carStates') || {}) };
     const state = { ...(carStates[this.carId] || {}) };
-    const eligibility = getStage3CalibrationEligibility(state);
-    const requested = normaliseStage3Calibration(this.stage3PendingTune || {});
+    const eligibility = channels(cars[this.carId],state);
+    const requested = bounded(cars[this.carId],this.stage3PendingTune || {});
     const next = {
       ecuBias: eligibility.ecuBias ? requested.ecuBias : 0,
       boostBias: eligibility.boostBias ? requested.boostBias : 0,
       gearBias: eligibility.gearBias ? requested.gearBias : 0,
     };
-    const previous = normaliseStage3Calibration(state);
+    const previous = currentTune(cars[this.carId],state);
     const changed =
       previous.ecuBias !== next.ecuBias ||
       previous.boostBias !== next.boostBias ||
       previous.gearBias !== next.gearBias;
 
-    state.stage3Calibration = next;
+    if(signature(cars[this.carId])) state.signatureCalibration=next;
+    else state.stage3Calibration = next;
     if (changed && state.dyno) {
       state.dyno = { ...state.dyno, officialReading: null };
     }
@@ -2072,7 +2072,7 @@ export default class DynoScene extends Phaser.Scene {
     const slots = Array.isArray(dyno.graphs?.[mode]) ? dyno.graphs[mode].slice(0,3) : this.getDynoGraphSlots(mode);
     const targetIndex = Number.isInteger(this.pendingReplaceSlot) ? this.pendingReplaceSlot : Math.max(0, slots.findIndex(slot => !slot));
 
-    const runCalibration = normaliseStage3Calibration(state);
+    const runCalibration = currentTune(cars[this.carId],state);
     const matchingPreset = findMatchingStage3Preset(state, runCalibration);
     const run = {
       completedAt: Date.now(),

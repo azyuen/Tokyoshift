@@ -1,7 +1,8 @@
+import {signature, currentTune, bounded, channels} from '../data/signatureCalibration.js';
+import {heroArt} from './HeroArt.js';
 import {specialistArt,pipeLayers} from './SpecialistArt.js?v=20270102-r840';
 import {engineCanvas,engineSpriteURL} from './EngineArt.js?v=20270102-r835';
 import {powertrain} from './PowertrainLayout.js?v=20270102-r834';
-import {normaliseStage3Calibration, getStage3CalibrationEligibility} from '../data/stage3Calibration.js?v=20261026-r687';
 import { cars } from '../data/cars.js?v=20261026-r687';
 import { buildDynoCar, getDynoPoint } from '../data/dyno.js?v=20261011-r479';
 import { getEngineTuning, ENGINE_TUNING_PARTS } from '../data/tuning.js?v=20261026-r687';
@@ -44,23 +45,24 @@ export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
     levels.nitrousShot = nos.equippedPowerHp >= 75 ? 3 : nos.equippedPowerHp >= 50 ? 2 : 1;
   }
   const keys=['ecuBias','boostBias','gearBias'], parts=['ecu','turbo','gearbox'];
-  const eligibility=getStage3CalibrationEligibility(state);
-  const applied=normaliseStage3Calibration(state);
+  const hero=signature(base), eligibility=channels(base,state);
+  const applied=currentTune(base,state);
   const unlocked=keys.map(key=>calibrate && eligibility[key]);
   let sel=Math.max(0,parts.indexOf(scene.stage3Part));
-  const tune=keys.map((key,i)=>unlocked[i]?normaliseStage3Calibration(scene.stage3PendingTune||applied)[key]:applied[key]);
+  const tune=keys.map((key,i)=>unlocked[i]?bounded(base,scene.stage3PendingTune||applied)[key]:applied[key]);
   const dirty=()=>keys.some((key,i)=>unlocked[i]&&applied[key]!==tune[i]);
   const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
   const escapeText=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const pixel=(x,y,t,n,c='#eefaff')=>`<text x="${x}" y="${y}" font-family="Silkscreen, monospace" font-size="${n}" fill="${c}">${t}</text>`;
   const car={...powertrain(base,components),title:base.shortName||base.name,id,na:!original.car.maximumBoost};
+  if(hero)for(const [key] of components)if(!['nosKit','nitrousShot'].includes(key))levels[key]=3;
   const art={[id]:engineSpriteURL(base.engine,levels.engine)};
   for(const [k] of components)if(k!=='engine')art[k]='assets/Tuning/Parts/'+(files[k]||k)+'_l'+levels[k]+(k==='turbo'&&!levels[k]?'_stock':'')+'.png';
-  const {parts:custom,notes,pipes}=specialistArt(base,state,levels,!car.na);
+  const {parts:custom,notes,pipes}=hero?heroArt(base):specialistArt(base,state,levels,!car.na);
   const piping=pipeLayers(car.layout,pipes);
   const fallback=new Map();
   for(const [key,item] of Object.entries(custom)){
-    if(key==='engine')continue;
+    if(key==='engine'||!item.url)continue;
     fallback.set(item.url,{key,url:art[key]});
     art[key]=item.url;
   }
@@ -130,13 +132,13 @@ for(let i=0;i<=4;i++)s+=path('M135 '+(510-i*67)+'H865',gray,1)+txt(118,515-i*67,
 for(let [v,c] of [[a,muted],[b,cyan]]){let d='';for(let i=0;i<=100;i++)d+=(i?'L':'M')+(135+i*7.3)+' '+(510-point(v,v.lo+(v.hi-v.lo)*i/100).powerKW/top*268);s+=path(d,c,4)}
 return s+path('M'+(135+730*(rpm-b.lo)/(b.hi-b.lo))+' 230V510',gold,2)+txt(135,544,b.lo+' rpm',17,muted)+txt(864,544,b.hi+' rpm',17,muted,'end')+txt(500,575,'Estimated full-load curve  /  '+Math.round(point(b,rpm).powerKW)+' kW at '+Math.round(rpm)+' rpm',18,cyan,'middle')}
 function enginePlate(x,y){
-  if(!custom.engine)return '';
+  if(!custom.engine?.url)return '';
   const url=custom.engine.url;
   return `<image x="${x+12}" y="${y-9}" width="44" height="26" pointer-events="none" href="${url}" xlink:href="${url}"/>`;
 }
 function render(){
 rpm=clamp(rpm,b.lo,b.hi)
-let s=rec(0,0,1400,800,'#09121d',0)+rec(0,0,1400,86,'#111f30',0)+pixel(28,52,'TOKYO SHIFT',24,gold)+path('M250 20V66','#405265')+pixel(272,40,'DIAGNOSTICS',20)+txt(272,65,car.label.toUpperCase(),16,muted)+txt(735,51,car.title,Math.min(21,Math.floor(620/car.title.length)),white,'middle')+btn('graph',934,17,132,52,graph?'SCHEMATIC':'GRAPH')+(calibrate?btn('saved',1078,17,141,52,'SAVED RUNS'):'')+btn('back',1231,17,145,52,'BACK TO DYNO',gray,white,16)
+let s=rec(0,0,1400,800,'#09121d',0)+rec(0,0,1400,86,'#111f30',0)+pixel(28,52,'TOKYO SHIFT',24,gold)+path('M250 20V66','#405265')+pixel(272,40,'DIAGNOSTICS',20)+txt(272,65,hero?'SIGNATURE / SEALED':car.label.toUpperCase(),16,muted)+txt(735,51,car.title,Math.min(21,Math.floor(620/car.title.length)),white,'middle')+btn('graph',934,17,132,52,graph?'SCHEMATIC':'GRAPH')+(calibrate?btn('saved',1078,17,141,52,'SAVED RUNS'):'')+btn('back',1231,17,145,52,'BACK TO DYNO',gray,white,16)
 s+=rec(20,104,921,678,'#101f2e',10,'#2b4055')+rec(21,105,919,520,'url(#grid)')+txt(41,140,'FRONT',15,muted)+txt(916,140,'REAR',15,muted,'end')
 s+='<g transform="translate(20 104)">'+body+piping+'<g id="flow">'+flow()+'</g>'
 let order=['ecu','turbo','gearbox']
@@ -152,21 +154,21 @@ s+=rec(959,104,420,678,'#132232',10,'#2b4055')+pixel(982,142,'CALIBRATION',19)+t
 let names=['ECU','Turbo','Gearbox'],ends=[['Midrange','Top end'],['Early','Late'],['Close','Wide']]
 for(let i=0;i<3;i++){
 let y=158+i*98,locked=!unlocked[i]
-s+=txt(983,y+22,names[i],19,sel===i?cyan:white)+txt(1354,y+22,locked?(!calibrate?'Stage III facility required':car.na&&i===1?'No turbo installed':'Level 3 required'):tune[i]===0?'Balanced':ends[i][+(tune[i]>0)]+' +'+Math.abs(tune[i]),17,locked?muted:cyan,'end')
-if(locked)s+=txt(983,y+58,'LOCKED',16,muted);else for(let j=-2;j<=2;j++){let on=tune[i]===j;s+=btn('set'+i+(j+2),982+76*(j+2),y+32,70,49,Math.abs(j)===2?ends[i][+(j>0)]:['−1','0','+1'][j+1],on?cyan:'#26394d',on?'#091621':white,14)}
+s+=txt(983,y+22,names[i],19,sel===i?cyan:white)+txt(1354,y+22,locked?(!calibrate?'Stage III facility required':car.na&&i===1?'No turbo installed':'Level 3 required'):tune[i]===0?(hero?'Signature':'Balanced'):ends[i][+(tune[i]>0)]+' +'+Math.abs(tune[i]),17,locked?muted:cyan,'end')
+if(locked)s+=txt(983,y+58,'LOCKED',16,muted);else for(let j=hero?-1:-2;j<=(hero?1:2);j++){let on=tune[i]===j;s+=btn('set'+i+(j+2),hero?982+126*(j+1):982+76*(j+2),y+32,hero?120:70,49,hero?(j?ends[i][+(j>0)]:'Signature'):Math.abs(j)===2?ends[i][+(j>0)]:['−1','0','+1'][j+1],on?cyan:'#26394d',on?'#091621':white,14)}
 }
 s+=txt(983,476,'PEAK ESTIMATES',15,muted)+txt(1220,476,'Applied',15,muted,'end')+txt(1352,476,'Preview',15,cyan,'end')
 ;[['Power · kW',v=>v.p],['Torque · Nm',v=>v.q],['Boost · bar',v=>v.m.toFixed(2)],['Onset · rpm',v=>v.m?v.o:'—'],['1st / top',v=>v.rat[0].toFixed(2)+' / '+v.rat[v.rat.length-1].toFixed(2)]].forEach(([n,get],i)=>{let y=507+31*i;s+=txt(983,y,n,17)+txt(1220,y,get(a),17,muted,'end')+txt(1352,y,get(b),17,get(b)!=get(a)?cyan:white,'end')})
 s+=txt(983,670,b.lim&&b.lim!=='none'?'Base boost limited by '+b.lim:'No base boost restriction flagged',16,b.lim&&b.lim!=='none'?red:mint)
 if(calibrate){
 s+=txt(983,695,dirty()?'Applying clears the official dyno rating.':scene.stage3StatusMessage?.startsWith('APPLIED')?'Tune applied. Official rating cleared.':'Tap a part or select a calibration setting.',16,dirty()?gold:muted)
-s+=btn('reset',982,713,90,51,'RESET')+btn('apply',1080,713,89,51,'APPLY',gray,dirty()?white:muted)+btn('test',1177,713,180,51,(dirty()?'APPLY + ':'')+(sel===2?'DRIVE TEST':'POWER TEST'),gold,'#181611',16)
+s+=btn('reset',982,713,90,51,hero?'RESTORE':'RESET')+btn('apply',1080,713,89,51,'APPLY',gray,dirty()?white:muted)+btn('test',1177,713,180,51,(dirty()?'APPLY + ':'')+(sel===2?'DRIVE TEST':'POWER TEST'),gold,'#181611',16)
 }else s+=txt(983,728,'Tap a component to inspect it.',19,cyan)
 if(detail && (custom[detail]||notes[detail])){
   const label=car.layout.find(r=>r[0]===detail)[4];
-  const model=detail==='engine'?base.engineModel:partDefs[detail]?.levels[levels[detail]]?.name;
+  const model=hero?null:detail==='engine'?base.engineModel:partDefs[detail]?.levels[levels[detail]]?.name;
   const title=custom[detail]?.name||model||label;
-  const lines=[label.toUpperCase()+' / '+levelName(detail)+(custom[detail]&&model?' / '+model:''),...(notes[detail]||[])];
+  const lines=[label.toUpperCase()+' / '+(hero?'SEALED':levelName(detail))+(custom[detail]&&model?' / '+model:''),...(notes[detail]||[])];
   const y=580-60-lines.length*24;
   s+=rec(46,y,860,590-y,'#071725',9,'#53718a')+txt(70,y+32,title,21,gold)+btn('close',832,y+10,55,43,'×');
   lines.forEach((line,i)=>{s+=txt(70,y+60+i*24,line,17,i?white:cyan)});
@@ -177,7 +179,7 @@ return s+'<g id="curves">'+(graph?curves():'')+'</g>'}
     if(calibrate){
       scene.stage3Part=parts[sel];
       scene.stage3PendingTune=Object.fromEntries(keys.map((key,i)=>[key,tune[i]]));
-      b=dirty()?metrics(buildDynoCar(id,{...state,stage3Calibration:scene.stage3PendingTune})):a;
+      b=dirty()?metrics(buildDynoCar(id,{...state,[hero?'signatureCalibration':'stage3Calibration']:scene.stage3PendingTune})):a;
     }
     root.innerHTML=render();
   }

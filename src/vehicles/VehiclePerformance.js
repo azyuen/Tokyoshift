@@ -1,3 +1,4 @@
+import {signature, signatureBuild} from '../data/signatureCalibration.js';
 import {effectiveFinalDrive} from './Transmission.js?v=20261026-r687';
 import {estimateElapsed} from './PerformanceEstimate.js?v=20261026-r687';
 import Engine,{refreshEngineOutput} from './Engine.js?v=20261026-r687';
@@ -43,6 +44,7 @@ export function buildCarFromState(carConfig, engineConfig, state = {}) {
   const config = clone(carConfig || {});
   const engine = clone(engineConfig || {});
 
+  if (signature(config)) return signatureBuild(config,engine,state);
   if (config.tuningLocked || state.tuningLocked || state.immutable || state.collector) {
     // Fixed factory performance is untouched. NOS may be factory-fitted
     // (LBWK), bought separately (other collectors), or restored from a legacy
