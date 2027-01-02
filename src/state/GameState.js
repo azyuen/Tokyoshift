@@ -1133,7 +1133,7 @@ export function normaliseState(input = {}) {
   const grantDevMagna = devMode && !openingPending && !owned.includes('magna')
     && !input.carStates?.magna && !(input.carHistory || []).some(entry => entry.carId === 'magna');
   if (grantDevMagna) owned.push('magna');
-  if (!owned.length && !openingPending) owned.push(base.starterCarId);
+  if (!owned.length && !openingPending && !input.gameOver) owned.push(base.starterCarId);
 
   // Duplicate production cars are persisted as stable instance IDs such as
   // ek9__copy2. Re-register their aliases before any scene filters owned cars
