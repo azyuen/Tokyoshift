@@ -718,7 +718,7 @@ export default class DynoScene extends Phaser.Scene {
       input.enabled = false;
       const restore = () => { input.enabled = true; };
       try {
-        const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r834');
+        const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r835');
         if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
           restore();
           return;
@@ -1135,7 +1135,7 @@ export default class DynoScene extends Phaser.Scene {
     input.enabled = false;
     const restore = () => { input.enabled = true; };
     try {
-      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r834');
+      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r835');
       if (!this.sys.isActive() || this.dynoUiMode !== 'stage3Tuning') return restore();
       openDiagnostics(this, this.carId, this.carState, restore, true);
     } catch (error) {

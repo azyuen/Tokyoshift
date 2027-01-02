@@ -1,5 +1,4 @@
-// Small orthographic engine illustrations. Each code has an explicit architecture,
-// cam cover finish and induction package. No external artwork or texture downloads.
+// Procedural fallback while the selected engine core loads or when offline.
 const profiles = {};
 function series(type, entries) {
   for(const item of entries.split(/\s+/).filter(Boolean)){
@@ -150,10 +149,31 @@ export function engineCanvas(id,level=0,make=()=>document.createElement('canvas'
   return canvas;
 }
 
-// Generate on demand and share a texture among matching vehicles.
+export function engineSpriteURL(id,level=0){
+  return 'assets/EngineCores/'+id+'_l'+level+'.webp';
+}
+
+// Keep the synchronous texture key used by both garage previews.
+// The existing drawing remains available while loading or if WebP fails.
 export function garageEngineKey(scene,car,level=0){
-  if(!profiles[car?.engine] || !scene.textures?.addCanvas)return car?.visual?.engineKey;
-  const key='engineArt-'+car.engine+'-'+level;
-  if(!scene.textures.exists(key))scene.textures.addCanvas(key,engineCanvas(car.engine,level));
+  const textures=scene.textures, id=car?.engine;
+  if(!profiles[id] || !textures?.addCanvas)return car?.visual?.engineKey;
+  const key='engineArt-'+id+'-'+level;
+  if(!textures.exists(key)){
+    const canvas=engineCanvas(id,level);
+    const texture=textures.addCanvas(key,canvas);
+    if(texture && typeof Image!=='undefined'){
+      const img=new Image();
+      img.onload=()=>{
+        if(!textures.exists(key)||textures.get(key)!==texture)return;
+        const ctx=canvas.getContext('2d');
+        ctx.setTransform(1,0,0,1,0,0);
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0);
+        texture.refresh();
+      };
+      img.src=engineSpriteURL(id,level);
+    }
+  }
   return key;
 }

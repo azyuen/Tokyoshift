@@ -1,4 +1,4 @@
-import {engineCanvas,configuration} from './EngineArt.js?v=20270102-r834';
+import {engineCanvas,configuration,engineSpriteURL} from './EngineArt.js?v=20270102-r835';
 import {powertrain} from './PowertrainLayout.js?v=20270102-r834';
 import {normaliseStage3Calibration, getStage3CalibrationEligibility, getStage3CalibrationOption} from '../data/stage3Calibration.js?v=20261026-r687';
 import { cars } from '../data/cars.js?v=20261026-r687';
@@ -268,7 +268,8 @@ export function openDiagnostics(scene,id,saved,restore,calibrate=false) {
     b.style.setProperty('--tone',tones[group]);
     const img=document.createElement('img');
     img.alt='';
-    img.src=key==='engine' ? engineCanvas(base.engine,level).toDataURL('image/png') :
+    if(key==="engine") img.onerror=()=>{ img.onerror=null; img.src=engineCanvas(base.engine,level).toDataURL(); };
+    img.src=key==="engine" ? engineSpriteURL(base.engine,level) :
       'assets/Tuning/Parts/'+(files[key]||key)+'_l'+level+(key==='turbo'&&!level?(base.maximumBoost?'_stock':'_na'):'')+'.png';
     const title=document.createElement('strong');
     title.textContent=label;
