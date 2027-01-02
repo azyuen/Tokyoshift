@@ -103,7 +103,7 @@ export default class RunOverScene extends Phaser.Scene {
     const result = playMangaCutscene(this, {
       id, title: 'BACK TO ZERO', once: false,
       characters: { left: '$PLAYER', right: 'daichiSakamoto' },
-      pages: lines.map(text => ({ speaker: 'right', text, leftPose: 'idle', rightPose: 'idle' })),
+      pages: lines.map(text => ({ speaker: 'right', speakerLabel: 'DAICHI', text, leftPose: 'idle', rightPose: 'idle' })),
       finalActionLabel,
     }, { externalStationActors: true, preloadPagePosesOnly: true, onComplete: finish });
     if (!result.played) finish();
