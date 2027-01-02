@@ -1,4 +1,4 @@
-import {signature, currentTune, bounded, channels} from '../data/signatureCalibration.js';
+import {currentTune, calibrationState} from '../data/signatureCalibration.js';
 import TouchControls from '../input/TouchControls.js?v=20261010-r462';
 import RaceHUD from '../ui/RaceHUD.js?v=20261231-r826';
 import EngineAudioSystem from '../audio/EngineAudioSystem.js?v=20260930-r300';
@@ -721,7 +721,7 @@ export default class DynoScene extends Phaser.Scene {
         input.enabled = false;
         const restore = () => { input.enabled = true; };
         try {
-          const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r841');
+          const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270103-r842');
           if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
             restore();
             return;
@@ -1130,7 +1130,7 @@ export default class DynoScene extends Phaser.Scene {
     input.enabled = false;
     const restore = () => { input.enabled = true; };
     try {
-      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r841');
+      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270103-r842');
       if (!this.sys.isActive() || this.dynoUiMode !== 'stage3Tuning') return restore();
       openDiagnostics(this, this.carId, this.carState, restore, true);
     } catch (error) {
@@ -1244,25 +1244,7 @@ export default class DynoScene extends Phaser.Scene {
     if (this.facilityTier < 3 || !this.carId) return;
 
     const carStates = { ...(this.registry.get('carStates') || {}) };
-    const state = { ...(carStates[this.carId] || {}) };
-    const eligibility = channels(cars[this.carId],state);
-    const requested = bounded(cars[this.carId],this.stage3PendingTune || {});
-    const next = {
-      ecuBias: eligibility.ecuBias ? requested.ecuBias : 0,
-      boostBias: eligibility.boostBias ? requested.boostBias : 0,
-      gearBias: eligibility.gearBias ? requested.gearBias : 0,
-    };
-    const previous = currentTune(cars[this.carId],state);
-    const changed =
-      previous.ecuBias !== next.ecuBias ||
-      previous.boostBias !== next.boostBias ||
-      previous.gearBias !== next.gearBias;
-
-    if(signature(cars[this.carId])) state.signatureCalibration=next;
-    else state.stage3Calibration = next;
-    if (changed && state.dyno) {
-      state.dyno = { ...state.dyno, officialReading: null };
-    }
+    const {state,next,changed}=calibrationState(cars[this.carId],carStates[this.carId] || {},this.stage3PendingTune || {});
 
     carStates[this.carId] = state;
     this.registry.set('carStates', carStates);

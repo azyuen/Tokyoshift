@@ -1,3 +1,4 @@
+import { signature, calibrationState } from '../data/signatureCalibration.js';
 import { garageEngineKey } from '../ui/EngineArt.js?v=20270102-r835';
 import { showOfficeCouponHunt } from '../ui/OfficeCouponHuntPanel.js?v=20261029-r716';
 import { getStoryWorldPhase } from '../story/ArkonStoryTime.js?v=20261023-r653';
@@ -56,7 +57,7 @@ import {
 import {
   getStockTuneServiceAction, applyStockTuneService, hasStockTuneService,
 } from '../data/stockTuneService.js?v=20261024-r676';
-import { saveSessionState, createStarterCarState, recordCarAcquisition } from '../state/GameState.js?v=20261025-r684';
+import { saveSessionState, saveProTransaction, createStarterCarState, recordCarAcquisition } from '../state/GameState.js?v=20261025-r684';
 import { choosePersonalCar, getPreferredCarId } from '../state/CarSelection.js?v=20261018-r588';
 import { addSettingsButton, showSettingsPanel } from '../ui/SettingsPanel.js?v=20261024-r675';
 import { playMangaCutscene, sceneCutsceneActive } from '../ui/MangaCutscene.js?v=20261025-r683';
@@ -248,6 +249,9 @@ export default class GarageScene extends Phaser.Scene {
     this.proBriefingReturn= data?.proBriefingReturn || null;
     this.proCrewPaddockReturn=data?.proCrewPaddockReturn||null;
     this.proChampionshipReturn=data?.proChampionshipReturn||null;
+    this.paddockDiagnosticsToken=null;
+    this.paddockDiagnosticsButton=null;
+    this.paddockDiagnosticsLabel=null;
     this.returningFromCrewSpace = Boolean(data?.returningFromCrewSpace);
     this.storyArchiveChapter = data?.storyArchiveChapter || null;
     this.openStoryArchiveOnReturn = Boolean(data?.openStoryArchive);
@@ -719,6 +723,7 @@ export default class GarageScene extends Phaser.Scene {
       if(!this.proGarageMode)this.buildOfficeHotspot();
       if(!this.proGarageMode)this.buildWarehouseSpaceHotspots();
       this.buildDynoButton();
+      this.buildPaddockDiagnosticsButton();
       this.buildMeetButton();
     }
 
@@ -2398,6 +2403,7 @@ export default class GarageScene extends Phaser.Scene {
   }
 
   updateMoveCarButtonState() {
+    this.refreshPaddockDiagnosticsButton();
     if (!this.moveCarButton?.active || !this.moveCarLabel?.active) return;
     const warehouse = this.getActiveWorkshop().tier === 2;
     const collectorNos=Boolean(this.selectedCarId && !this.crewMode &&
@@ -3956,6 +3962,94 @@ export default class GarageScene extends Phaser.Scene {
     try { this.dynoButtonLabel?.destroy?.(); } catch (e) {}
     this.dynoButton = null;
     this.dynoButtonLabel = null;
+  }
+
+  hasChampionshipDiagnosticsSession() {
+    const active=normaliseProCircuitState(this.registry.get('proCircuit')).activeChampionship;
+    const marker=this.proChampionshipReturn;
+    return Boolean(this.proGarageMode && marker && active && !active.completed &&
+      active.id===marker.id && active.stage===marker.stage);
+  }
+
+  paddockDiagnosticsAccess(carId) {
+    const car=cars[carId];
+    const visible=Boolean(this.hasChampionshipDiagnosticsSession() && car &&
+      this.selectedCarId===carId && this.ownedCarIds?.includes(carId) &&
+      !this.engineMode && !this.secondaryMode && !this.chassisMode &&
+      this.getCurrentWorkshopCars().includes(carId));
+    if(!visible)return {visible:false,calibrate:false};
+    if(Number(this.registry.get('dynoFacilityTier')||0)<3)
+      return {visible,calibrate:false,lockReason:'Stage III facility required'};
+    if(car.ginzaDemo || isArkonRwbRestoration(this.registry,carId) ||
+      (car.crewLoan && !isActiveCrewLoanCar(this.registry,carId)) ||
+      (!signature(car) && this.isSelectedCarTuningLocked()))
+      return {visible,calibrate:false,lockReason:'Calibration unavailable'};
+    return {visible,calibrate:true};
+  }
+
+  buildPaddockDiagnosticsButton() {
+    if(!this.hasChampionshipDiagnosticsSession())return;
+    const x=SIDE.x+SIDE.w/2,y=662;
+    this.paddockDiagnosticsButton=this.add.rectangle(x,y,SIDE.w-32,42,0x102138,1)
+      .setStrokeStyle(2,0x62e8c7).setDepth(40);
+    this.paddockDiagnosticsLabel=this.add.text(x,y,'DIAGNOSTICS / CALIBRATION',{
+      fontFamily:PIXEL_FONT,fontSize:'9px',color:'#eef8ff',
+    }).setOrigin(.5).setDepth(41);
+    this.paddockDiagnosticsButton.on('pointerdown',()=>this.openPaddockDiagnostics());
+    this.refreshPaddockDiagnosticsButton();
+  }
+
+  refreshPaddockDiagnosticsButton() {
+    const box=this.paddockDiagnosticsButton,label=this.paddockDiagnosticsLabel;
+    if(!box?.active || !label?.active)return;
+    const access=this.paddockDiagnosticsAccess(this.selectedCarId);
+    const visible=access.visible;
+    box.setVisible(visible);
+    label.setVisible(visible);
+    if(visible){
+      box.setInteractive({useHandCursor:true});
+      label.setText(access.calibrate?'DIAGNOSTICS / CALIBRATION':'DIAGNOSTICS');
+    }else disableGarageInput(box);
+  }
+
+  async openPaddockDiagnostics() {
+    const carId=this.selectedCarId;
+    if(this.paddockDiagnosticsToken || !this.input.enabled ||
+      !this.paddockDiagnosticsAccess(carId).visible)return;
+    const token={};
+    this.paddockDiagnosticsToken=token;
+    const input=this.input;
+    input.enabled=false;
+    const restore=()=>{
+      if(this.paddockDiagnosticsToken!==token)return;
+      this.paddockDiagnosticsToken=null;
+      input.enabled=true;
+    };
+    try{
+      const {openDiagnostics}=await import('../ui/Diagnostics.js?v=20270103-r842');
+      if(this.paddockDiagnosticsToken!==token || !this.sys.isActive())return restore();
+      const access=this.paddockDiagnosticsAccess(carId);
+      if(!access.visible)return restore();
+      const state=(this.registry.get('carStates')||{})[carId]||{};
+      openDiagnostics(this,carId,state,restore,access.calibrate,{
+        lockReason:access.lockReason,
+        apply:request=>{
+          if(!this.sys.isActive() || !this.paddockDiagnosticsAccess(carId).calibrate)
+            throw new Error('CALIBRATION NO LONGER AVAILABLE');
+          const states=this.registry.get('carStates')||{};
+          // Re-read the exact car, using the same transition as Warehouse Stage III.
+          const result=calibrationState(cars[carId],states[carId]||{},request);
+          if(result.changed){
+            saveProTransaction(this.registry,{carStates:{...states,[carId]:result.state}});
+          }
+          try{this.refreshWorkshopSpecs();}catch(error){console.warn('Paddock specs refresh',error);}
+        },
+      });
+    }catch(error){
+      restore();
+      console.warn('Paddock diagnostics unavailable',error);
+      if(this.sys.isActive())this.showWorkshopToast('DIAGNOSTICS UNAVAILABLE // RETRY');
+    }
   }
 
   buildDynoButton() {

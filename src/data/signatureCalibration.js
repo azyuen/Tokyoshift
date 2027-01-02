@@ -33,3 +33,15 @@ export function signatureBuild(car,engine,state) {
   if(!Object.values(calibration).some(Boolean))return {car,engine,calibration,eligibility};
   return applyStage3Calibration(car,engine,{stage3Calibration:calibration},eligibility);
 }
+
+// Shared save-state transition for the warehouse dyno and Championship paddock.
+export function calibrationState(car,state,request){
+  const eligibility=channels(car,state);
+  const requested=bounded(car,request);
+  const next=Object.fromEntries(Object.keys(requested).map(key=>[key,eligibility[key]?requested[key]:0]));
+  const previous=currentTune(car,state);
+  const changed=Object.keys(next).some(key=>next[key]!==previous[key]);
+  const result={...state,[signature(car)?'signatureCalibration':'stage3Calibration']:next};
+  if(changed&&state.dyno)result.dyno={...state.dyno,officialReading:null};
+  return {state:result,next,changed};
+}
