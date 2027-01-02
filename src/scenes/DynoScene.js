@@ -16,12 +16,9 @@ import {
 } from '../data/dyno.js?v=20261011-r479';
 import { createOfficialDynoReading } from '../data/carRatings.js?v=20261004-r325';
 import {
-  STAGE3_PRESET_SAVE_COST,
-  MAX_STAGE3_PRESETS,
   normaliseStage3Calibration,
   getStage3CalibrationEligibility,
   describeStage3Calibration,
-  getStage3Presets,
   findMatchingStage3Preset,
   normaliseStage3PresetName,
 } from '../data/stage3Calibration.js?v=20261026-r687';
@@ -700,46 +697,44 @@ export default class DynoScene extends Phaser.Scene {
       );
     }
 
-    // Intro objects are removed before a pull, graph management or calibration.
-    const mx = MONITOR.x + MONITOR.w / 2;
-    const my = MONITOR.y + MONITOR.h / 2;
-    const monitor = add(this.add.zone(mx, my, MONITOR.w, MONITOR.h)
-      .setDepth(30).setInteractive({ useHandCursor: true }));
-    add(this.add.rectangle(mx, my, 218, 48, 0x071723, 0.94)
-      .setStrokeStyle(2, 0x62e8c7).setDepth(31));
-    add(this.add.text(mx, my, 'DIAGNOSTICS', {
-      fontFamily: PIXEL_FONT, fontSize: '10px', color: '#a0ffec'
-    }).setOrigin(0.5).setDepth(32));
-    monitor.on('pointerdown', async () => {
-      if (this.dynoUiMode !== 'intro' || !this.input.enabled ||
-          this.dynoPurchaseConfirmObjects?.some(o => o.active)) return;
-      if (this.facilityTier >= 3) return this.openStage3Tuning();
-      const input = this.input;
-      input.enabled = false;
-      const restore = () => { input.enabled = true; };
-      try {
-        const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r835');
-        if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
-          restore();
-          return;
-        }
-        const state = this.registry.get('carStates')?.[this.carId] || this.carState;
-        openDiagnostics(this, this.carId, state, restore);
-      } catch (error) {
-        restore();
-        console.warn('Diagnostics unavailable', error);
-        this.daichiText?.setText('DIAGNOSTICS UNAVAILABLE // TAP MONITOR TO RETRY');
-      }
-    });
-
     const graphY = 440;
-    const graphBox = add(this.add.rectangle(x, graphY, cardWidth, 50, 0x102138, 0.98)
-      .setStrokeStyle(2, 0x55b8ff, 1)
-      .setInteractive({ useHandCursor: true }).setDepth(31));
-    add(this.add.text(x, graphY, 'GRAPH MANAGEMENT', {
-      fontFamily: PIXEL_FONT, fontSize: '8px', color: '#eef8ff'
-    }).setOrigin(0.5).setDepth(32));
-    graphBox.on('pointerdown', () => this.openGraphManagement());
+    const split = this.facilityTier < 3;
+    const width = split ? cardWidth / 2 - 5 : cardWidth;
+    const actionButton = (cx, label, color) => {
+      const hit = add(this.add.rectangle(cx, graphY, width, 50, 0x102138, 0.98)
+        .setStrokeStyle(2, color, 1)
+        .setInteractive({ useHandCursor: true }).setDepth(31));
+      add(this.add.text(cx, graphY, label, {
+        fontFamily: PIXEL_FONT, fontSize: '8px', color: '#eef8ff'
+      }).setOrigin(0.5).setDepth(32));
+      return hit;
+    };
+    actionButton(split ? x - 97.5 : x, 'GRAPH MANAGEMENT', 0x55b8ff)
+      .on('pointerdown', () => this.openGraphManagement());
+    if (split) {
+      const monitor = actionButton(x + 97.5, 'DIAGNOSTICS', 0x62e8c7);
+      monitor.on('pointerdown', async () => {
+        if (this.dynoUiMode !== 'intro' || !this.input.enabled ||
+            this.dynoPurchaseConfirmObjects?.some(o => o.active)) return;
+
+        const input = this.input;
+        input.enabled = false;
+        const restore = () => { input.enabled = true; };
+        try {
+          const { openDiagnostics } = await import('../ui/Diagnostics.js?v=20270102-r836');
+          if (!monitor.active || !this.sys.isActive() || this.dynoUiMode !== 'intro') {
+            restore();
+            return;
+          }
+          const state = this.registry.get('carStates')?.[this.carId] || this.carState;
+          openDiagnostics(this, this.carId, state, restore);
+        } catch (error) {
+          restore();
+          console.warn('Diagnostics unavailable', error);
+          this.daichiText?.setText('DIAGNOSTICS UNAVAILABLE // TAP DIAGNOSTICS TO RETRY');
+        }
+      });
+    }
 
     const backY = 500;
     const back = add(this.add.rectangle(x, backY, cardWidth, 50, 0x102138, 0.98)
@@ -1135,7 +1130,7 @@ export default class DynoScene extends Phaser.Scene {
     input.enabled = false;
     const restore = () => { input.enabled = true; };
     try {
-      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r835');
+      const {openDiagnostics} = await import('../ui/Diagnostics.js?v=20270102-r836');
       if (!this.sys.isActive() || this.dynoUiMode !== 'stage3Tuning') return restore();
       openDiagnostics(this, this.carId, this.carState, restore, true);
     } catch (error) {
@@ -1244,218 +1239,6 @@ export default class DynoScene extends Phaser.Scene {
     this.points = [];
     this.dynoRunMode = 'power';
     this.redrawGraph();
-  }
-
-  openStage3PresetManager() {
-    if (this.facilityTier < 3 || !this.carId) return;
-
-    this.setDynoShifterShieldEnabled(false);
-    this.clearUiObjects('activeUiObjects');
-    this.dynoUiMode = 'stage3Presets';
-    this.setHeaderContext('STAGE III // PRESETS');
-
-    const add = obj => this.addUiObject('activeUiObjects', obj);
-    const x = 1265;
-    const presets = getStage3Presets(this.carState || {});
-    const pending = normaliseStage3Calibration(this.stage3PendingTune || this.carState || {});
-
-    add(this.add.rectangle(x, 420, 570, 690, 0x02070d, 0.95)
-      .setStrokeStyle(2, 0xd9b65f, 0.9)
-      .setDepth(30));
-
-    add(this.add.text(x, 98, 'TUNE PRESETS // THIS CAR', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '9px',
-      color: '#ffe08a',
-    }).setOrigin(0.5).setDepth(32));
-
-    add(this.add.text(x, 127,
-      'SAVE / OVERWRITE  ¥' + STAGE3_PRESET_SAVE_COST.toLocaleString('en-US') +
-      '  //  LOAD + RENAME FREE',
-      {
-        fontFamily: BODY_FONT,
-        fontSize: '7px',
-        color: '#9fb3bf',
-        fontStyle: '700',
-      }
-    ).setOrigin(0.5).setDepth(32));
-
-    if (this.stage3StatusMessage) {
-      add(this.add.text(x, 154, this.stage3StatusMessage, {
-        fontFamily: PIXEL_FONT,
-        fontSize: '4px',
-        color: '#ffe08a',
-        align: 'center',
-        wordWrap: { width: 420 },
-      }).setOrigin(0.5).setDepth(32));
-    }
-
-    presets.forEach((preset, index) => {
-      const y = 235 + index * 155;
-      const occupied = Boolean(preset);
-      const tune = occupied ? preset.calibration : pending;
-      const labels = describeStage3Calibration(tune);
-
-      add(this.add.rectangle(x, y, 530, 136, occupied ? 0x07111d : 0x090d11, 0.94)
-        .setStrokeStyle(2, occupied ? 0x8e7742 : 0x3f4b52, 0.86)
-        .setDepth(30.5));
-
-      add(this.add.text(1020, y - 48,
-        occupied ? preset.name : ('EMPTY PRESET ' + (index + 1)),
-        {
-          fontFamily: PIXEL_FONT,
-          fontSize: '6px',
-          color: occupied ? '#ffe08a' : '#74838c',
-        }
-      ).setDepth(32));
-
-      add(this.add.text(1020, y - 16,
-        'ECU ' + labels.ecu + '\n' +
-        'BOOST ' + labels.boost + '\n' +
-        'GEARS ' + labels.gears,
-        {
-          fontFamily: BODY_FONT,
-          fontSize: '7px',
-          color: occupied ? '#b6cad5' : '#6f7e87',
-          fontStyle: '700',
-          lineSpacing: 3,
-        }
-      ).setDepth(32));
-
-      const saveBox = add(this.add.rectangle(1395, y - 28, 150, 38, 0x2a2615, 0.98)
-        .setStrokeStyle(1, 0xd9b65f, 0.92)
-        .setInteractive({ useHandCursor: true })
-        .setDepth(31));
-      add(this.add.text(
-        1395,
-        y - 28,
-        occupied ? 'OVERWRITE' : 'SAVE CURRENT',
-        {
-          fontFamily: PIXEL_FONT,
-          fontSize: occupied ? '5px' : '4px',
-          color: '#ffe6a0',
-        }
-      ).setOrigin(0.5).setDepth(32));
-      saveBox.on('pointerdown', () => this.saveStage3Preset(index));
-
-      const loadBox = add(this.add.rectangle(1320, y + 27, 120, 36, 0x102138, 0.98)
-        .setStrokeStyle(1, occupied ? 0x62e8c7 : 0x46515a, 0.9)
-        .setDepth(31));
-      add(this.add.text(1320, y + 27, occupied ? 'LOAD' : 'NO PRESET', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '5px',
-        color: occupied ? '#dffbf3' : '#687983',
-      }).setOrigin(0.5).setDepth(32));
-      if (occupied) {
-        loadBox.setInteractive({ useHandCursor: true });
-        loadBox.on('pointerdown', () => {
-          this.stage3PendingTune = { ...preset.calibration };
-          this.stage3StatusMessage = 'LOADED ' + preset.name + ' // APPLY TUNE TO USE';
-          this.dynoUiMode = 'stage3Tuning';
-          this.renderStage3Tuning();
-        });
-      }
-
-      const renameBox = add(this.add.rectangle(1450, y + 27, 120, 36, 0x102138, 0.98)
-        .setStrokeStyle(1, occupied ? 0x55b8ff : 0x46515a, 0.9)
-        .setDepth(31));
-      add(this.add.text(1450, y + 27, occupied ? 'RENAME' : '—', {
-        fontFamily: PIXEL_FONT,
-        fontSize: '5px',
-        color: occupied ? '#d5edfa' : '#687983',
-      }).setOrigin(0.5).setDepth(32));
-      if (occupied) {
-        renameBox.setInteractive({ useHandCursor: true });
-        renameBox.on('pointerdown', () => this.renameStage3Preset(index));
-      }
-    });
-
-    const back = add(this.add.rectangle(x, 715, 420, 46, 0x102138, 0.98)
-      .setStrokeStyle(2, 0x55b8ff, 1)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(31));
-    add(this.add.text(x, 715, 'RETURN TO TUNING', {
-      fontFamily: PIXEL_FONT,
-      fontSize: '7px',
-      color: '#eef8ff',
-    }).setOrigin(0.5).setDepth(32));
-    back.on('pointerdown', () => {
-      this.dynoUiMode = 'stage3Tuning';
-      this.renderStage3Tuning();
-    });
-  }
-
-  saveStage3Preset(index) {
-    const slot = Math.max(0, Math.min(MAX_STAGE3_PRESETS - 1, Math.floor(Number(index) || 0)));
-    const presets = getStage3Presets(this.carState || {});
-    const existing = presets[slot];
-    const defaultName = existing?.name || ('PRESET ' + (slot + 1));
-
-    this.openTextEntryPopup({
-      title: existing ? 'OVERWRITE PRESET // NAME' : 'SAVE PRESET // NAME',
-      initialValue: defaultName,
-      confirmLabel: 'SAVE // ¥' + STAGE3_PRESET_SAVE_COST.toLocaleString('en-US'),
-      onConfirm: name => {
-        const cash = Math.max(0, Number(this.registry.get('cash') || 0));
-        if (cash < STAGE3_PRESET_SAVE_COST) {
-          this.stage3StatusMessage =
-            'NEED ¥' + STAGE3_PRESET_SAVE_COST.toLocaleString('en-US') + ' TO SAVE A PRESET';
-          this.openStage3PresetManager();
-          return;
-        }
-
-        const carStates = { ...(this.registry.get('carStates') || {}) };
-        const state = { ...(carStates[this.carId] || {}) };
-        const nextPresets = getStage3Presets(state);
-        nextPresets[slot] = {
-          name: normaliseStage3PresetName(name, 'PRESET ' + (slot + 1)),
-          calibration: normaliseStage3Calibration(this.stage3PendingTune || state),
-          savedAt: Date.now(),
-        };
-        state.stage3Presets = nextPresets;
-        carStates[this.carId] = state;
-
-        this.registry.set('cash', cash - STAGE3_PRESET_SAVE_COST);
-        this.registry.set('carStates', carStates);
-        this.cashText?.setText(
-          '¥ ' + Number(cash - STAGE3_PRESET_SAVE_COST).toLocaleString('en-US')
-        );
-        saveSessionState(this.registry);
-
-        this.carState = state;
-        this.stage3StatusMessage = 'PRESET SAVED // ' + nextPresets[slot].name;
-        this.openStage3PresetManager();
-      },
-    });
-  }
-
-  renameStage3Preset(index) {
-    const slot = Math.max(0, Math.min(MAX_STAGE3_PRESETS - 1, Math.floor(Number(index) || 0)));
-    const presets = getStage3Presets(this.carState || {});
-    const preset = presets[slot];
-    if (!preset) return;
-
-    this.openTextEntryPopup({
-      title: 'RENAME PRESET',
-      initialValue: preset.name,
-      confirmLabel: 'RENAME',
-      onConfirm: name => {
-        const carStates = { ...(this.registry.get('carStates') || {}) };
-        const state = { ...(carStates[this.carId] || {}) };
-        const nextPresets = getStage3Presets(state);
-        if (!nextPresets[slot]) return;
-        nextPresets[slot] = {
-          ...nextPresets[slot],
-          name: normaliseStage3PresetName(name, preset.name),
-        };
-        state.stage3Presets = nextPresets;
-        carStates[this.carId] = state;
-        this.registry.set('carStates', carStates);
-        saveSessionState(this.registry);
-        this.carState = state;
-        this.openStage3PresetManager();
-      },
-    });
   }
 
   saveStage3Tuning(testMode = null) {
