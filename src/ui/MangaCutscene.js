@@ -495,6 +495,8 @@ function replaceActorProfile(
 ) {
   const { scene, context } = controller;
   const previous = controller.actors[side];
+  // Station endings retain their grounded full-body actors behind the standard dialogue.
+  if (context.options.externalStationActors) return previous;
 
   if (
     previous?.characterId === characterId &&
