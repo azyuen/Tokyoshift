@@ -1,4 +1,4 @@
-import {specialistArt,pipeLayers} from './SpecialistArt.js';
+import {specialistArt,pipeLayers} from './SpecialistArt.js?v=20270102-r840';
 import {engineCanvas,engineSpriteURL} from './EngineArt.js?v=20270102-r835';
 import {powertrain} from './PowertrainLayout.js?v=20270102-r834';
 import {normaliseStage3Calibration, getStage3CalibrationEligibility} from '../data/stage3Calibration.js?v=20261026-r687';
